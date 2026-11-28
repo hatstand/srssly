@@ -116,6 +116,13 @@ import Testing
         #expect(CacheModeDetector.detect(items) == .extractedArticle)
     }
 
+    @Test func theOatmealsRealFeedIsTeasers() throws {
+        let feed = try FeedParser.parse(try Fixture.data("theoatmeal-feed.xml"), url: URL(string: "https://theoatmeal.com/feed/rss"))
+        #expect(feed.items.count == 9)
+        #expect(!feed.items.contains(where: CacheModeDetector.hasContent))
+        #expect(CacheModeDetector.detect(feed.items) == .extractedArticle)
+    }
+
     @Test func thumbnailURLs() {
         for path in ["/thumbnails/a.png", "/thumbs/a.png", "/a_thumb.jpg", "/a-thumbnail.webp", "/img/thumb/a.gif"] {
             #expect(CacheModeDetector.isThumbnail(URL(string: "https://cdn.test" + path)!), "\(path)")
