@@ -203,7 +203,8 @@ public actor OfflineCacher: ModelActor {
                 let html = String(decoding: page.data, as: UTF8.self)
                 var saveWholePage = job.mode == .fullPage
                 if job.mode == .extractedArticle {
-                    if let article = ArticleExtractor.extract(html, pageURL: page.finalURL) {
+                    let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: job.feedHTML)
+                    if let article = ArticleExtractor.extract(html, pageURL: page.finalURL, picturesFirst: picturesFirst) {
                         let data = ArticleExtractor.savedPage(article)
                         result.pageFile = try? cache.storePage(data, articleKey: job.key)
                         result.bytes += data.count

@@ -131,6 +131,7 @@ struct ArticleReaderView: View {
             html: article.contentHTML ?? article.summaryHTML,
             extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false
         )
+        let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
         let extracts = CacheModeDetector.effectiveMode(
             subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle
         ) != .fullPage
@@ -145,7 +146,7 @@ struct ArticleReaderView: View {
                 // extraction existed (or for a feed not set to Full Page)
                 // that can be extracted now, reads in the reader's style.
                 let article = ArticleExtractor.fragment(fromSavedPage: page)
-                    ?? (extracts ? ArticleExtractor.extract(page, pageURL: link)?.html : nil)
+                    ?? (extracts ? ArticleExtractor.extract(page, pageURL: link, picturesFirst: picturesFirst)?.html : nil)
                 if let article {
                     var extracted = item
                     extracted.html = article

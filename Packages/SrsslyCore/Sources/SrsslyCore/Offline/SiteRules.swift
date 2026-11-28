@@ -47,10 +47,11 @@ public enum SiteRules {
             name: "SMBC", hosts: ["smbc-comics.com"],
             pageImageSelectors: ["#cc-comic", "#aftercomic img"], showsImageTitles: true
         ),
+        // The feed mixes news posts with comics that are just a title, so
+        // detection can't tell; the comic is pulled out of the page.
+        SiteRule(name: "Penny Arcade", hosts: ["penny-arcade.com"], cacheMode: .extractedArticle),
         // Feeds that carry only a thumbnail or teaser of the comic.
-        SiteRule(name: "The Oatmeal", hosts: ["theoatmeal.com"], cacheMode: .fullPage),
         SiteRule(name: "Looking For Group", hosts: ["lfg.co"], cacheMode: .fullPage),
-        SiteRule(name: "Penny Arcade", hosts: ["penny-arcade.com"], cacheMode: .fullPage),
         SiteRule(name: "Tapas", hosts: ["tapas.io", "tapastic.com"], cacheMode: .fullPage),
         SiteRule(name: "Photoshop Phriday", hosts: ["somethingawful.com"], cacheMode: .fullPage),
     ]
