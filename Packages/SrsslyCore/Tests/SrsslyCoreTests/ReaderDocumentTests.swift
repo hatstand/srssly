@@ -114,7 +114,7 @@ import Testing
 /// Regression: Cyanide & Happiness showed no comic, as it's only an enclosure.
 @Suite struct ReaderEnclosureTests {
     @Test func cyanideAndHappinessShowsItsComicFromTheCache() throws {
-        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        let feed = try FeedParser.parse(try Fixture.data("explosm-rss.xml"))
         let item = try #require(feed.items.first)
         let comic = URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!
         let shown = ReaderDocument.enclosuresToShow(item.imageEnclosures, feedHTML: item.summaryHTML, base: item.link)
