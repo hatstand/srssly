@@ -58,6 +58,28 @@ final class LaunchTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    /// Tapping a feed in Subscriptions opens its page, and back returns to
+    /// the list (it used to push the list again first).
+    @MainActor
+    func testSubscriptionTapOpensItsPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SrsslySampleData"]
+        app.launch()
+
+        let list = app.buttons["Subscriptions"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        list.tap()
+        XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
+
+        app.cells.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Articles"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Subscriptions"].exists)
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Articles"].exists)
+    }
+
     /// Records launch time. Set a baseline in Xcode (Report navigator) to make
     /// this fail on regressions; on CI it just records.
     @MainActor
