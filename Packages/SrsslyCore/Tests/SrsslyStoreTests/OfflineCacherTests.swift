@@ -184,6 +184,24 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(await fetcher.requested().filter { $0.lastPathComponent == "today.png" }.count == 1, "shared image fetched once")
     }
 
+    @Test(arguments: SMBCFixtures.comics)
+    func realSMBCPageServedWith500CachesTheBonusPanel(comic: String) async throws {
+        let item = try SMBCFixtures.item(comic)
+        let link = SMBCFixtures.pageURL(comic)
+        let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
+        let a = try article(sub, comic, link: link.absoluteString, html: item.summaryHTML)
+        await fetcher.set(link.absoluteString, html: try SMBCFixtures.page(comic), status: 500)
+        let images = SiteRules.pageImages(try SMBCFixtures.page(comic), pageURL: link, selectors: ["#cc-comic", "#aftercomic img"])
+        for image in images { await fetcher.set(image.url.absoluteString, bytes: 10) }
+
+        #expect(await makeCacher().run(allowsCellular: false, now: now).cached == 1)
+
+        let saved = try stored(a.key)
+        let bonus = try #require(saved.extraImages.last)
+        #expect(bonus.url.lastPathComponent.hasSuffix("after.webp"))
+        #expect(cache.hasResource(bonus.url), "bonus panel kept for offline reading")
+    }
+
     @Test func errorStatusPageWithoutTheRulesImagesIsRetried() async throws {
         let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
         let a = try article(sub, "1", link: "https://www.smbc-comics.com/comic/down")

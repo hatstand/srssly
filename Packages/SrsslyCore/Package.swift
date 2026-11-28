@@ -21,6 +21,7 @@ let package = Package(
         .target(name: "SrsslyCore", dependencies: ["SwiftSoup"]),
         .target(name: "SrsslyStore", dependencies: ["SrsslyCore"]),
         .testTarget(name: "SrsslyCoreTests", dependencies: ["SrsslyCore", "SwiftSoup"]),
-        .testTarget(name: "SrsslyStoreTests", dependencies: ["SrsslyStore"]),
+        // Fixtures: real pages saved from sites, for regression tests.
+        .testTarget(name: "SrsslyStoreTests", dependencies: ["SrsslyStore"], resources: [.copy("Fixtures")]),
     ]
 )
