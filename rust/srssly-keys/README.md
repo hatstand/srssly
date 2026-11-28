@@ -32,7 +32,7 @@ see: public keys, a key check and sealed secrets.
 | Derived keys | `HKDF-SHA256(salt="srssly/v1/root/" ‖ account ID, ikm=root)`: `key-check` (16 bytes, public), `data-key` (AES-256-GCM for records), `auth-key` (Ed25519 seed for relay authentication), `record-key` (Ed25519 seed that signs the key record and epoch links, kept apart from `auth-key` so a relay login can never yield a record or link signature). |
 | Recovery key | The root secret as 24 BIP39 English words. Optional. |
 | Relay request signature | Ed25519 by the auth key over `srssly/v3/relay-auth` ‖ request, length-prefixed. `AuthKey::sign_relay_request` is the only public way to sign, and the record key can't be used outside the crate. |
-| Record signature | Ed25519 by the current record key over every field of the record, each length-prefixed (u32 BE) after the label `srssly/v3/record`. |
+| Record signature | Ed25519 by the current record key over every field of the record, each length-prefixed (u32 BE) after the label `srssly/v4/record`. |
 | Epoch link | One per epoch: key check, auth public key and record public key. Each after the first is signed by the previous epoch's record key over `srssly/v3/link` ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key. |
 | Passkey binding | `HMAC-SHA256(HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="binding-mac"), "srssly/v3/binding" ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key ‖ credential hash ‖ passkey public key)`, at the epoch the passkey was bound. |
 

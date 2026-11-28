@@ -65,6 +65,15 @@ pub struct PasskeyInfo {
     pub binding: Binding,
 }
 
+/// The root secret sealed to the account's recovery key, which works like
+/// one more passkey.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecoverySlot {
+    pub wrapped: WrappedSecret,
+    pub binding: Binding,
+}
+
 /// One epoch's public values. Every link after the first is signed by the
 /// previous epoch's record key, so a device that trusts one epoch can follow
 /// the rotations after it.
@@ -159,6 +168,8 @@ pub struct AccountKeys {
     /// Every epoch from the first; the last is the current one.
     pub epochs: Vec<EpochLink>,
     pub passkeys: Vec<PasskeyInfo>,
+    /// The root sealed to the recovery key, if the account has one.
+    pub recovery: Option<RecoverySlot>,
     /// Ed25519 signature of everything above by the current record key, so only
     /// holders of the root secret can change the record.
     #[serde(with = "b64")]
@@ -206,13 +217,14 @@ impl AccountKeys {
             record_public_key: link.record_public_key,
             epochs: vec![link],
             passkeys: Vec::new(),
+            recovery: None,
             signature: [0; 64],
         }
     }
 
     /// The bytes the record signature covers: every field but the signature.
     fn signed_bytes(&self) -> Transcript {
-        let mut t = Transcript::new(b"srssly/v3/record");
+        let mut t = Transcript::new(b"srssly/v4/record");
         t.field(&self.version.to_be_bytes())
             .field(self.account_id.as_bytes())
             .field(&self.epoch.to_be_bytes())
@@ -237,6 +249,14 @@ impl AccountKeys {
                 .field(&p.wrapped.ciphertext)
                 .field(&p.binding.epoch.to_be_bytes())
                 .field(&p.binding.mac);
+        }
+        t.field(&u32::from(self.recovery.is_some()).to_be_bytes());
+        if let Some(r) = &self.recovery {
+            t.field(&r.wrapped.public_key)
+                .field(&r.wrapped.encapped_key)
+                .field(&r.wrapped.ciphertext)
+                .field(&r.binding.epoch.to_be_bytes())
+                .field(&r.binding.mac);
         }
         t
     }
@@ -661,6 +681,11 @@ impl AccountKeys {
                 return Err(Error::Malformed("wrapped secret"));
             }
         }
+        if let Some(r) = &self.recovery
+            && r.wrapped.ciphertext.len() != WrappedSecret::CIPHERTEXT_LEN
+        {
+            return Err(Error::Malformed("wrapped secret"));
+        }
         Ok(())
     }
 
@@ -812,6 +837,21 @@ mod tests {
         let mut renamed = keys.clone();
         renamed.passkeys[0].label = "relay".into();
         assert_eq!(renamed.verify(&root), Err(Error::Tampered));
+        // The recovery slot is signed too: one the relay adds is caught.
+        let mut slotted = keys.clone();
+        slotted.recovery = Some(RecoverySlot {
+            wrapped: keys.passkeys[0].wrapped.clone(),
+            binding: keys.passkeys[0].binding,
+        });
+        assert_eq!(slotted.verify(&root), Err(Error::Tampered));
+        slotted.sign(&root);
+        slotted.verify(&root).unwrap();
+        assert_eq!(AccountKeys::from_json(&slotted.to_json()).unwrap(), slotted);
+        slotted.recovery.as_mut().unwrap().wrapped.ciphertext.pop();
+        assert_eq!(
+            AccountKeys::from_json(&slotted.to_json()),
+            Err(Error::Malformed("wrapped secret"))
+        );
         let mut no_chain = keys.clone();
         no_chain.epochs.clear();
         assert_eq!(no_chain.verify(&root), Err(Error::Malformed("epochs")));
@@ -821,10 +861,10 @@ mod tests {
     fn json_round_trip_and_version_check() {
         let keys = record(&RootSecret::generate());
         assert_eq!(AccountKeys::from_json(&keys.to_json()).unwrap(), keys);
-        let future = keys.to_json().replace("\"version\": 3", "\"version\": 4");
+        let future = keys.to_json().replace("\"version\": 4", "\"version\": 5");
         assert_eq!(
             AccountKeys::from_json(&future),
-            Err(Error::UnsupportedVersion(4))
+            Err(Error::UnsupportedVersion(5))
         );
         let extra = keys.to_json().replacen('{', "{\"extra\": 1,", 1);
         assert_eq!(

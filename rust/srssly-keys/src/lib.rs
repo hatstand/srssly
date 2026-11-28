@@ -30,7 +30,7 @@ use keys::{recovery, wrap};
 
 pub use account::{
     AccountId, AccountKeys, Binding, EpochLink, KnownEpoch, MAX_EPOCHS, MAX_LABEL_BYTES,
-    MAX_PASSKEYS, MAX_RECORD_BYTES, PasskeyInfo,
+    MAX_PASSKEYS, MAX_RECORD_BYTES, PasskeyInfo, RecoverySlot,
 };
 pub use error::{Error, Result};
 pub use keys::{
@@ -44,7 +44,7 @@ pub use passkey::{
 pub use recovery::RecoveryKey;
 pub use wrap::WrappedSecret;
 /// Format version of every serialized structure in this crate.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
