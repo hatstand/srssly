@@ -1,7 +1,8 @@
 import Foundation
 
-/// A real feed or page saved in Tests/Fixtures, for regression tests.
+/// A real feed saved with the core tests' fixtures (SrsslyCoreTests/Fixtures),
+/// for regression tests.
 func fixture(_ name: String) throws -> Data {
     try Data(contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../Fixtures/\(name)").standardizedFileURL)
+        .appending(path: "../SrsslyCoreTests/Fixtures/\(name)").standardizedFileURL)
 }

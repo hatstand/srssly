@@ -234,7 +234,7 @@ import Testing
 /// one line. Saved from https://explosm.net/rss.xml on 2026-11-28.
 @Suite struct CyanideAndHappinessFeedTests {
     @Test func comicIsAnImageEnclosure() throws {
-        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        let feed = try FeedParser.parse(try Fixture.data("explosm-rss.xml"))
         let item = try #require(feed.items.first)
         #expect(item.summaryHTML == "New Cyanide and Happiness Comic")
         #expect(item.imageEnclosures == [URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!])
