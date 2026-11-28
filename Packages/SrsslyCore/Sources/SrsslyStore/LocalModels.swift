@@ -20,6 +20,9 @@ public final class Article {
     public var publishedAt: Date
     public var summaryHTML: String?
     public var contentHTML: String?
+    /// The item's image enclosures (`ParsedItem.imageEnclosures`), shown
+    /// after its content. Use `imageEnclosures`.
+    public var imageEnclosureStrings: [String] = []
     public var fetchedAt: Date
 
     // Offline cache bookkeeping, maintained by `OfflineCacher`.
@@ -56,6 +59,7 @@ public final class Article {
         publishedAt: Date,
         summaryHTML: String? = nil,
         contentHTML: String? = nil,
+        imageEnclosures: [URL] = [],
         fetchedAt: Date = .now
     ) {
         self.key = key
@@ -67,10 +71,16 @@ public final class Article {
         self.publishedAt = publishedAt
         self.summaryHTML = summaryHTML
         self.contentHTML = contentHTML
+        self.imageEnclosureStrings = imageEnclosures.map(\.absoluteString)
         self.fetchedAt = fetchedAt
     }
 
     public var link: URL? { linkString.flatMap(URL.init(string:)) }
+
+    public var imageEnclosures: [URL] {
+        get { imageEnclosureStrings.compactMap(URL.init(string:)) }
+        set { imageEnclosureStrings = newValue.map(\.absoluteString) }
+    }
 }
 
 /// Per-device bookkeeping for fetching one subscription.

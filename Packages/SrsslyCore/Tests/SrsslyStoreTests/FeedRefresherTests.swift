@@ -98,6 +98,35 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         #expect(lastRequest.contentHash == "h")
     }
 
+    /// Regression: C&H's comic is only an enclosure, which wasn't stored.
+    @Test func storesCyanideAndHappinessComicFromItsEnclosure() async throws {
+        _ = try addSubscription()
+        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        await fetcher.set(feedURL, updated(feed.items))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+
+        await refresher.refresh(now: now)
+
+        let newest = try #require(try articles().first)
+        #expect(newest.title == "Comic for 2026.11.27 - Smell This")
+        #expect(newest.imageEnclosures == [URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!])
+    }
+
+    @Test func refetchUpdatesImageEnclosures() async throws {
+        _ = try addSubscription()
+        let image = URL(string: "https://a.test/c.png")!
+        await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "C", published: now)]))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+        await refresher.refresh(now: now)
+
+        await fetcher.set(feedURL, updated([ParsedItem(
+            guid: "1", title: "C", published: now, enclosures: [Enclosure(url: image, mimeType: "image/png")]
+        )]))
+        await refresher.refresh(force: true, now: now.addingTimeInterval(60))
+
+        #expect(try articles().map(\.imageEnclosures) == [[image]])
+    }
+
     @Test func skipsFeedsThatAreNotDueUnlessForced() async throws {
         _ = try addSubscription()
         await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "A", published: now)]))
