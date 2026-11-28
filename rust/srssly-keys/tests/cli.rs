@@ -452,8 +452,16 @@ fn recovery_key_and_rotation() {
         "recovered.json",
     ];
     assert_eq!(e.err(&stale), "wrong_root_secret");
-    // Rotation drops the recovery key; a new one replaces it.
-    assert_eq!(e.err(&recover), "no_recovery_key");
+    // The same words still recover after the rotation, at the new epoch.
+    assert_eq!(e.ok(&recover)["epoch"], 1);
+    e.ok(&[
+        "verify",
+        "--account",
+        "acct.json",
+        "--device",
+        "recovered.json",
+    ]);
+    // A new recovery key replaces the old one.
     e.ok(&recovery_key);
     assert_eq!(e.err(&recover), "wrong_recovery_key");
     let bad_words = ["recover", "--account", "acct.json", "--words-file", "-"];

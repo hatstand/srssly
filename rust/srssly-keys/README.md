@@ -46,9 +46,9 @@ these work:
 - **Removal.** Deletes that passkey's wrapped copy. It can't undo a device
   that already unlocked the secret; rotation does that.
 - **Rotation.** A new root secret and epoch, re-sealed to every registered
-  passkey. Devices holding only the old root and old wrapped copies stop
-  working, and the recovery key is dropped, so make a new one after every
-  rotation.
+  passkey and to the recovery key. Devices holding only the old root and old
+  wrapped copies stop working; the recovery key keeps working, however many
+  rotations there are.
 - **Recovery key.** `set_recovery_key` makes one and seals the root to it,
   replacing any earlier key. Show the words once and never store them.
   `unlock_with_recovery_key` checks it like a passkey (binding, chain,
@@ -62,7 +62,9 @@ these work:
   Register a fresh credential, then call `remove_and_rotate` with every
   passkey the device used, so they never receive the new root. The fresh
   credential comes first: with one synced passkey there is nothing else
-  left to unlock with.
+  left to unlock with. Then call `set_recovery_key` and show the new words:
+  that device held the root, so it could have swapped in a recovery key of
+  its own, and rotation re-seals to whatever key is there.
 
 ## Why the relay can't forge the record
 

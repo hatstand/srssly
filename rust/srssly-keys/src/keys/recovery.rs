@@ -11,7 +11,7 @@ use crate::{Error, Result, random_bytes};
 
 /// A random 32-byte secret, written as 24 BIP39 English words, for recovery
 /// when every passkey is gone. It is not the root secret: the root is sealed
-/// to it like to one more passkey.
+/// to it like to one more passkey, so it keeps working across rotations.
 /// Reading the words needs the `export-root-secret` feature; the phrase is
 /// wiped on drop.
 pub struct RecoveryKey(Mnemonic);

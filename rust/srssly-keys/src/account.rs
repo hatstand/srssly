@@ -65,8 +65,9 @@ pub struct PasskeyInfo {
     pub binding: Binding,
 }
 
-/// The root secret sealed to the account's recovery key, which works like
-/// one more passkey.
+/// The root secret sealed to the account's recovery key. It works like one
+/// more passkey: rotation re-seals the new root to it, so the same recovery
+/// key keeps unlocking the account however often the root rotates.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecoverySlot {
@@ -613,8 +614,8 @@ impl AccountKeys {
     /// no longer unlock the account. The caller must re-encrypt synced records
     /// under the new keys.
     ///
-    /// Rotation drops the recovery key: make a new one
-    /// ([`set_recovery_key`](Self::set_recovery_key)) straight away.
+    /// The recovery key, if there is one, keeps working: the new root is
+    /// sealed to it too.
     ///
     /// Rotation does not evict a passkey: the new root is sealed to the same
     /// passkey public keys, and anything that kept a passkey's PRF output
@@ -625,7 +626,10 @@ impl AccountKeys {
     /// could have added its own), register a fresh credential, then call
     /// [`remove_and_rotate`](Self::remove_and_rotate) with every passkey the
     /// device used. Fresh credential first: with one synced passkey, removing
-    /// it first would leave none.
+    /// it first would leave none. Then call
+    /// [`set_recovery_key`](Self::set_recovery_key): the device held the root,
+    /// so it could have put in a recovery key of its own, which rotation
+    /// would re-seal to like any other.
     pub fn rotate(&mut self, current: &RootSecret) -> Result<RootSecret> {
         self.remove_and_rotate(current, &[])
     }
@@ -672,6 +676,19 @@ impl AccountKeys {
             next.passkeys.push(PasskeyInfo {
                 wrapped,
                 ..p.clone()
+            });
+        }
+        if let Some(slot) = &self.recovery {
+            let wrapped = WrappedSecret::seal(
+                &root,
+                &slot.wrapped.public_key,
+                &self.account_id,
+                epoch,
+                &recovery_slot_id(),
+            )?;
+            next.recovery = Some(RecoverySlot {
+                wrapped,
+                binding: slot.binding,
             });
         }
         next.sign(&root);
@@ -1197,14 +1214,21 @@ mod tests {
     }
 
     #[test]
-    fn rotation_drops_the_recovery_key() {
-        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+    fn recovery_key_survives_rotation() {
+        let a = SoftPasskey::generate();
+        let b = SoftPasskey::generate();
+        let (mut keys, mut root) = AccountKeys::create(&a, "a").unwrap();
+        keys.add_passkey(&root, &b, "b").unwrap();
         let recovery = keys.set_recovery_key(&root).unwrap();
-        keys.rotate(&root).unwrap();
-        assert_eq!(
-            keys.unlock_with_recovery_key(&recovery),
-            Err(Error::NoRecoveryKey)
-        );
+        for _ in 0..3 {
+            root = keys.rotate(&root).unwrap();
+            assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
+        }
+        let b_hash = CredentialIdHash::of(b.credential_id());
+        root = keys.remove_and_rotate(&root, &[b_hash]).unwrap();
+        let back = AccountKeys::from_json(&keys.to_json()).unwrap();
+        assert_eq!(back.unlock_with_recovery_key(&recovery).unwrap(), root);
+        assert_eq!(back.recovery.as_ref().unwrap().binding.epoch, 0);
     }
 
     /// The relay can seal a root of its own to the stored recovery public

@@ -102,7 +102,7 @@ enum Command {
         device: PathBuf,
     },
     /// Make a new recovery key (24 words), replacing any earlier one, and
-    /// print it.
+    /// print it. It keeps working across rotations.
     RecoveryKey {
         #[arg(long)]
         account: PathBuf,
