@@ -1,19 +1,31 @@
 use std::fmt;
 
 use bip39::Mnemonic;
+use hkdf::Hkdf;
+use sha2::Sha256;
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::keys::{RootSecret, looks_random};
-use crate::{Error, Result};
+use crate::keys::looks_random;
+use crate::passkey::PrfOutput;
+use crate::{Error, Result, random_bytes};
 
-/// The root secret written as 24 BIP39 English words, for recovery when
-/// every passkey is gone. The words are the root secret, so reading them
-/// needs the `export-root-secret` feature; the phrase is wiped on drop.
+/// A random 32-byte secret, written as 24 BIP39 English words, for recovery
+/// when every passkey is gone. It is not the root secret: the root is sealed
+/// to it like to one more passkey.
+/// Reading the words needs the `export-root-secret` feature; the phrase is
+/// wiped on drop.
 pub struct RecoveryKey(Mnemonic);
 
 impl RecoveryKey {
-    pub fn from_root(root: &RootSecret) -> Self {
-        Self(Mnemonic::from_entropy(root.as_bytes()).expect("32 bytes is valid BIP39 entropy"))
+    /// A new random recovery key. Register it with
+    /// [`AccountKeys::set_recovery_key`](crate::AccountKeys::set_recovery_key),
+    /// which calls this.
+    pub(crate) fn generate() -> Self {
+        let mut bytes = Zeroizing::new(random_bytes::<32>());
+        while !looks_random(&bytes) {
+            *bytes = random_bytes();
+        }
+        Self(Mnemonic::from_entropy(bytes.as_ref()).expect("32 bytes is valid BIP39 entropy"))
     }
 
     /// Parses words separated by whitespace, ignoring case and extra spaces.
@@ -50,8 +62,16 @@ impl RecoveryKey {
         Ok(Self(m))
     }
 
-    pub fn root_secret(&self) -> RootSecret {
-        RootSecret::from_bytes(&mut entropy(&self.0)).expect("checked when parsed")
+    /// What the recovery key stands in for a passkey's PRF output:
+    /// `HKDF-SHA256(salt = "srssly/v4/recovery-key", ikm = the 32 bytes,
+    /// info = "prf")`. The sealing key pair and binding MAC derive from it
+    /// exactly as from a passkey's.
+    pub(crate) fn prf(&self) -> PrfOutput {
+        let mut out = Zeroizing::new([0u8; 32]);
+        Hkdf::<Sha256>::new(Some(b"srssly/v4/recovery-key"), entropy(&self.0).as_ref())
+            .expand(b"prf", out.as_mut())
+            .expect("HKDF output length is valid");
+        PrfOutput::from_bytes(&mut out).expect("HKDF output looks random")
     }
 
     /// The 24 words, to show the user once. Only built with
@@ -79,36 +99,44 @@ impl fmt::Debug for RecoveryKey {
 }
 
 #[cfg(test)]
+impl RecoveryKey {
+    /// A recovery key with chosen bytes, for known answers.
+    pub(crate) fn from_entropy(bytes: &[u8; 32]) -> Self {
+        Self(Mnemonic::from_entropy(bytes).unwrap())
+    }
+
+    pub(crate) fn same_as(&self, other: &Self) -> bool {
+        *entropy(&self.0) == *entropy(&other.0)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::tests::test_root;
+    use crate::keys::tests::assert_hex;
 
     #[test]
     fn round_trip() {
-        let root = RootSecret::generate();
-        let key = RecoveryKey::from_root(&root);
+        let key = RecoveryKey::generate();
         assert_eq!(key.words().split(' ').count(), 24);
-        assert_eq!(
+        assert!(
             RecoveryKey::parse(key.words().as_str())
                 .unwrap()
-                .root_secret(),
-            root
+                .same_as(&key)
         );
+        assert!(!RecoveryKey::generate().same_as(&key));
     }
 
     #[test]
     fn parsing_is_forgiving_about_case_and_spacing() {
-        let root = RootSecret::generate();
-        let words = RecoveryKey::from_root(&root)
-            .words()
-            .to_uppercase()
-            .replace(' ', " \u{00a0}\n");
-        assert_eq!(RecoveryKey::parse(&words).unwrap().root_secret(), root);
+        let key = RecoveryKey::generate();
+        let words = key.words().to_uppercase().replace(' ', " \u{00a0}\n");
+        assert!(RecoveryKey::parse(&words).unwrap().same_as(&key));
     }
 
     #[test]
     fn rejects_bad_checksum_and_short_keys() {
-        let words = RecoveryKey::from_root(&test_root(0)).words();
+        let words = RecoveryKey::generate().words();
         let mut list: Vec<&str> = words.split(' ').collect();
         list[23] = if list[23] == "zoo" { "abandon" } else { "zoo" };
         assert!(RecoveryKey::parse(&list.join(" ")).is_err());
@@ -121,7 +149,7 @@ mod tests {
 
     #[test]
     fn rejects_non_ascii_phrases() {
-        let words = RecoveryKey::from_root(&test_root(0)).words();
+        let words = RecoveryKey::generate().words();
         let fancy = words.replacen('a', "\u{0130}", 1);
         assert!(matches!(
             RecoveryKey::parse(&fancy),
@@ -147,10 +175,22 @@ mod tests {
             0xca, 0x8c, 0xc6, 0x8e, 0xa5, 0xd9, 0x36, 0xf9, 0x87, 0x87, 0xc6, 0x0c, 0x7e, 0xbc,
             0x74, 0xe6, 0xce, 0x7c,
         ];
-        let key = RecoveryKey::from_root(&RootSecret::from_bytes(&mut bytes.clone()).unwrap());
+        let key = RecoveryKey::from_entropy(&bytes);
         assert_eq!(
             key.words().as_str(),
             "hamster diagram private dutch cause delay private meat slide toddler razor book happy fancy gospel tennis maple dilemma loan word shrug inflict delay length"
+        );
+    }
+
+    /// Pins the PRF stand-in; `scripts/known_answers.py` derives the same
+    /// bytes independently.
+    #[test]
+    fn known_prf() {
+        let key = RecoveryKey::from_entropy(&std::array::from_fn(|i| 0x40 + i as u8));
+        assert_hex(
+            "recovery_prf",
+            key.prf().as_bytes(),
+            "d393d5b0bc63b4294bd9331750a9d9c65b39a105c89238e18370fbf0471cb83d",
         );
     }
 }

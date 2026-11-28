@@ -11,8 +11,8 @@
 //!   asking each passkey again.
 //!
 //! The data and relay-authentication keys are derived from the root secret
-//! (see [`DerivedKeys`]). A [`RecoveryKey`] encodes the root secret as 24
-//! BIP39 words for when every passkey is gone.
+//! (see [`DerivedKeys`]). A [`RecoveryKey`] (24 BIP39 words) is one more
+//! key the root is sealed to, for when every passkey is gone.
 //!
 //! Authenticators sit behind the [`PrfAuthenticator`] trait. [`SoftPasskey`]
 //! is a software stand-in for tests and the CLI; hardware keys and platform

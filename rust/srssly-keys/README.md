@@ -18,7 +18,7 @@ unencrypted. `RootSecret` has no public way to read its bytes; code that must
 store them (the platform keychain, the CLI's test device file) enables the
 `export-root-secret` feature and calls `RootSecret::export`. The same feature
 gates `RecoveryKey::words`, since the words are the secret.
-Every way of making a `RootSecret` (generating, unsealing, a recovery phrase,
+Every way of making a `RootSecret` (generating, unsealing,
 raw bytes) rejects bytes with fewer than 8 distinct values. That can't prove a
 secret is random, but it catches zeros, repeated bytes, short patterns and a
 broken RNG, and a truly random secret fails it with probability about 10⁻³⁷. The relay stores an `AccountKeys` record that is safe for it to
@@ -30,9 +30,10 @@ see: public keys, a key check and sealed secrets.
 | Passkey key pair | X25519 via RFC 9180 `DeriveKeyPair` from `HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="x25519")`. The public key is stored on the relay. |
 | Wrapped secret | The root secret sealed with HPKE base mode (DHKEM X25519, HKDF-SHA256, AES-256-GCM), `info="srssly/v1/root-wrap"`, associated data = `"srssly/v1/root-wrap/" ‖ account ID ‖ epoch (u32 BE) ‖ SHA-256(credential ID)`. One per passkey. |
 | Derived keys | `HKDF-SHA256(salt="srssly/v1/root/" ‖ account ID, ikm=root)`: `key-check` (16 bytes, public), `data-key` (AES-256-GCM for records), `auth-key` (Ed25519 seed for relay authentication), `record-key` (Ed25519 seed that signs the key record and epoch links, kept apart from `auth-key` so a relay login can never yield a record or link signature). |
-| Recovery key | The root secret as 24 BIP39 English words. Optional. |
+| Recovery key | 32 random bytes as 24 BIP39 English words, separate from the root. Optional, one per account. It stands in for a PRF output, `HKDF-SHA256(salt="srssly/v4/recovery-key", ikm=the bytes, info="prf")`, from which its key pair and binding MAC key derive as for a passkey. |
+| Recovery slot | The root sealed to the recovery key's public key, like a wrapped secret, with `SHA-256("srssly/v4/recovery-key")` in place of the credential hash in the associated data. Its binding is the same MAC over `"srssly/v4/recovery-binding" ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key ‖ recovery public key`. |
 | Relay request signature | Ed25519 by the auth key over `srssly/v3/relay-auth` ‖ request, length-prefixed. `AuthKey::sign_relay_request` is the only public way to sign, and the record key can't be used outside the crate. |
-| Record signature | Ed25519 by the current record key over every field of the record, each length-prefixed (u32 BE) after the label `srssly/v4/record`. |
+| Record signature | Ed25519 by the current record key over every field of the record, recovery slot included, each length-prefixed (u32 BE) after the label `srssly/v4/record`. |
 | Epoch link | One per epoch: key check, auth public key and record public key. Each after the first is signed by the previous epoch's record key over `srssly/v3/link` ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key. |
 | Passkey binding | `HMAC-SHA256(HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="binding-mac"), "srssly/v3/binding" ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key ‖ credential hash ‖ passkey public key)`, at the epoch the passkey was bound. |
 
@@ -45,9 +46,13 @@ these work:
 - **Removal.** Deletes that passkey's wrapped copy. It can't undo a device
   that already unlocked the secret; rotation does that.
 - **Rotation.** A new root secret and epoch, re-sealed to every registered
-  passkey. Devices holding only the old root, old wrapped copies and the old
-  recovery key stop working, so show a new recovery key after every
-  rotation. (Synced records then need re-encrypting under the new data key;
+  passkey. Devices holding only the old root and old wrapped copies stop
+  working, and the recovery key is dropped, so make a new one after every
+  rotation.
+- **Recovery key.** `set_recovery_key` makes one and seals the root to it,
+  replacing any earlier key. Show the words once and never store them.
+  `unlock_with_recovery_key` checks it like a passkey (binding, chain,
+  signature), so the relay can't hand it a root of its own. (Synced records then need re-encrypting under the new data key;
   that's for the sync layer.)
 - **Recovering from a compromised device.** Rotation re-seals to the same
   passkey public keys, so anything that kept a passkey's PRF output opens
@@ -130,7 +135,7 @@ srssly-keys passkey new --out b.json
 srssly-keys add-passkey --account acct.json --device dev.json --passkey b.json --label phone
 srssly-keys list --account acct.json
 srssly-keys unlock --account acct.json --passkey b.json --device-out dev2.json
-srssly-keys recovery-key --device dev.json
+srssly-keys recovery-key --account acct.json --device dev.json
 srssly-keys recover --account acct.json --words-file words.txt --device-out dev3.json
 srssly-keys rotate --account acct.json --device dev.json
 srssly-keys remove-passkey --account acct.json --device dev.json --passkey b.json
@@ -147,5 +152,5 @@ Keychain and holds the root secret in plain text, so it is for testing only.
 
 Error codes: `wrong_passkey`, `unknown_passkey`, `duplicate_passkey`,
 `last_passkey`, `decryption_failed`, `wrong_root_secret`,
-`invalid_recovery_key`, `unsupported_version`, `authenticator`, `tampered`, `stale`, `limit_reached`, `malformed`,
+`invalid_recovery_key`, `no_recovery_key`, `wrong_recovery_key`, `unsupported_version`, `authenticator`, `tampered`, `stale`, `limit_reached`, `malformed`,
 `io`, `usage`.

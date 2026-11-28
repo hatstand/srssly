@@ -74,6 +74,12 @@ pub struct RecoverySlot {
     pub binding: Binding,
 }
 
+/// Stands in for a credential ID hash in the recovery slot's wrapping
+/// associated data, so its wrapped secret can't be moved into a passkey slot.
+fn recovery_slot_id() -> CredentialIdHash {
+    CredentialIdHash::of(b"srssly/v4/recovery-key")
+}
+
 /// One epoch's public values. Every link after the first is signed by the
 /// previous epoch's record key, so a device that trusts one epoch can follow
 /// the rotations after it.
@@ -121,6 +127,18 @@ fn binding_bytes(account: &AccountId, link: &EpochLink, p: &PasskeyInfo) -> Tran
     let mut t = epoch_transcript(b"srssly/v3/binding", account, link);
     t.field(p.credential_id_hash.as_bytes())
         .field(&p.wrapped.public_key);
+    t
+}
+
+/// What the recovery slot's binding covers: `link`'s values and the
+/// recovery key's public key, under a label of its own.
+fn recovery_binding_bytes(
+    account: &AccountId,
+    link: &EpochLink,
+    slot: &RecoverySlot,
+) -> Transcript {
+    let mut t = epoch_transcript(b"srssly/v4/recovery-binding", account, link);
+    t.field(&slot.wrapped.public_key);
     t
 }
 
@@ -512,11 +530,55 @@ impl AccountKeys {
         Ok(root)
     }
 
-    /// Unlocks the root secret from a recovery key, checking it is current.
+    /// Unlocks the root secret with the account's recovery key, at any
+    /// epoch: rotation re-seals the root to it. Checked like a passkey: its
+    /// binding, the epoch chain and the record signature.
     pub fn unlock_with_recovery_key(&self, key: &RecoveryKey) -> Result<RootSecret> {
-        let root = key.root_secret();
-        self.verify_signed(&root)?;
+        let slot = self.recovery.as_ref().ok_or(Error::NoRecoveryKey)?;
+        let prf = key.prf();
+        let opened = slot.wrapped.open(
+            &PasskeyKeyPair::from_prf(&prf),
+            &self.account_id,
+            self.epoch,
+            &recovery_slot_id(),
+        );
+        let root = opened.map_err(|e| match e {
+            Error::WrongPasskey => Error::WrongRecoveryKey,
+            e => e,
+        })?;
+        let message = |link: &EpochLink| recovery_binding_bytes(&self.account_id, link, slot);
+        self.check_binding(&slot.binding, &prf, message, &root)?;
         Ok(root)
+    }
+
+    /// Makes a new recovery key and seals the root to it, replacing any
+    /// earlier one. Like [`remove_passkey`](Self::remove_passkey), the old
+    /// key still opens older copies of the record. Show the words once and
+    /// don't store them: a device that keeps them survives every rotation.
+    /// Needs the unlocked root secret.
+    pub fn set_recovery_key(&mut self, root: &RootSecret) -> Result<RecoveryKey> {
+        self.verify_signed(root)?;
+        let key = RecoveryKey::generate();
+        let prf = key.prf();
+        let wrapped = WrappedSecret::seal(
+            root,
+            PasskeyKeyPair::from_prf(&prf).public_key(),
+            &self.account_id,
+            self.epoch,
+            &recovery_slot_id(),
+        )?;
+        self.revision = self.next_revision()?;
+        let mut slot = RecoverySlot {
+            wrapped,
+            binding: Binding {
+                epoch: self.epoch,
+                mac: [0; 32],
+            },
+        };
+        slot.binding = self.bind(&prf, |l| recovery_binding_bytes(&self.account_id, l, &slot));
+        self.recovery = Some(slot);
+        self.sign(root);
+        Ok(key)
     }
 
     /// Removes a passkey from the record. That is not revocation: a device
@@ -551,8 +613,8 @@ impl AccountKeys {
     /// no longer unlock the account. The caller must re-encrypt synced records
     /// under the new keys.
     ///
-    /// The recovery key is the root secret, so rotation always invalidates it:
-    /// show the user a new one ([`RecoveryKey::from_root`]) straight away.
+    /// Rotation drops the recovery key: make a new one
+    /// ([`set_recovery_key`](Self::set_recovery_key)) straight away.
     ///
     /// Rotation does not evict a passkey: the new root is sealed to the same
     /// passkey public keys, and anything that kept a passkey's PRF output
@@ -997,14 +1059,38 @@ mod tests {
 
     #[test]
     fn recovery_key_unlocks() {
-        let (keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
-        let recovery = RecoveryKey::from_root(&root);
-        assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
-        let other = RecoveryKey::from_root(&RootSecret::generate());
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let other = RecoveryKey::generate();
         assert_eq!(
             keys.unlock_with_recovery_key(&other),
+            Err(Error::NoRecoveryKey)
+        );
+        let revision = keys.revision;
+        let recovery = keys.set_recovery_key(&root).unwrap();
+        assert_eq!(keys.revision, revision + 1);
+        assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
+        assert_eq!(
+            keys.unlock_with_recovery_key(&other),
+            Err(Error::WrongRecoveryKey)
+        );
+        let back = AccountKeys::from_json(&keys.to_json()).unwrap();
+        assert_eq!(back.unlock_with_recovery_key(&recovery).unwrap(), root);
+        assert_eq!(
+            keys.set_recovery_key(&RootSecret::generate()).map(|_| ()),
             Err(Error::WrongRootSecret)
         );
+    }
+
+    #[test]
+    fn a_new_recovery_key_replaces_the_old_one() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let old = keys.set_recovery_key(&root).unwrap();
+        let new = keys.set_recovery_key(&root).unwrap();
+        assert_eq!(
+            keys.unlock_with_recovery_key(&old),
+            Err(Error::WrongRecoveryKey)
+        );
+        assert_eq!(keys.unlock_with_recovery_key(&new).unwrap(), root);
     }
 
     #[test]
@@ -1111,19 +1197,62 @@ mod tests {
     }
 
     #[test]
-    fn recovery_key_unlocks_until_rotation() {
+    fn rotation_drops_the_recovery_key() {
         let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
-        let recovery = RecoveryKey::from_root(&root);
-        assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
-        let new = keys.rotate(&root).unwrap();
+        let recovery = keys.set_recovery_key(&root).unwrap();
+        keys.rotate(&root).unwrap();
         assert_eq!(
             keys.unlock_with_recovery_key(&recovery),
+            Err(Error::NoRecoveryKey)
+        );
+    }
+
+    /// The relay can seal a root of its own to the stored recovery public
+    /// key, or put back the slot from an earlier epoch, but neither unlocks.
+    #[test]
+    fn substituted_recovery_slot_is_refused() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let recovery = keys.set_recovery_key(&root).unwrap();
+        let slot = keys.recovery.clone().unwrap();
+
+        let mut forged = keys.clone();
+        let relay_root = RootSecret::generate();
+        forged.recovery.as_mut().unwrap().wrapped = WrappedSecret::seal(
+            &relay_root,
+            &slot.wrapped.public_key,
+            &keys.account_id,
+            0,
+            &recovery_slot_id(),
+        )
+        .unwrap();
+        assert_eq!(
+            forged.unlock_with_recovery_key(&recovery),
             Err(Error::WrongRootSecret)
         );
+
+        // A record the relay made up around its own root fails the binding.
+        let mut made_up = AccountKeys::empty(keys.account_id, 0, &relay_root);
+        made_up.passkeys = keys.passkeys.clone();
+        made_up.recovery = forged.recovery.clone();
+        made_up.sign(&relay_root);
         assert_eq!(
-            keys.unlock_with_recovery_key(&RecoveryKey::from_root(&new))
-                .unwrap(),
-            new
+            made_up.unlock_with_recovery_key(&recovery),
+            Err(Error::Tampered)
+        );
+
+        // The slot signed into the record is covered by its signature.
+        let mut swapped = keys.clone();
+        swapped.recovery.as_mut().unwrap().binding.mac[0] ^= 1;
+        assert_eq!(
+            swapped.unlock_with_recovery_key(&recovery),
+            Err(Error::Tampered)
+        );
+        let mut stale = keys.clone();
+        stale.rotate(&root).unwrap();
+        stale.recovery = Some(slot);
+        assert_eq!(
+            stale.unlock_with_recovery_key(&recovery),
+            Err(Error::DecryptionFailed)
         );
     }
 
@@ -1406,6 +1535,46 @@ mod tests {
             "link_signature",
             &signature,
             "82b9ee112d049cd2de6c9b354a838ac9a0ad1db9be09a5f75ccec15f68961ed0103a873418d8369b795e6c041b3ae9be25560c6ce051fcefc825822f259b200e",
+        );
+    }
+
+    /// The recovery slot's public key and binding at epoch 0, matched by
+    /// `scripts/known_answers.py`.
+    #[test]
+    fn recovery_known_answers() {
+        use crate::keys::tests::{account, assert_hex, test_root};
+        let root = test_root(0);
+        let derived = root.derive(&account());
+        let link = EpochLink {
+            epoch: 0,
+            key_check: root.key_check(&account()),
+            auth_public_key: derived.auth_public_key(),
+            record_public_key: derived.record_public_key(),
+            signature: Vec::new(),
+        };
+        let prf = RecoveryKey::from_entropy(&std::array::from_fn(|i| 0x40 + i as u8)).prf();
+        let slot = RecoverySlot {
+            wrapped: WrappedSecret {
+                public_key: *PasskeyKeyPair::from_prf(&prf).public_key(),
+                encapped_key: [0; 32],
+                ciphertext: Vec::new(),
+            },
+            binding: Binding {
+                epoch: 0,
+                mac: [0; 32],
+            },
+        };
+        assert_hex(
+            "recovery_public",
+            &slot.wrapped.public_key,
+            "b127f32765d2ec7174795f40c6e9ae5ed69cd2429cbcf4dd7404e34a483a632e",
+        );
+        let message = recovery_binding_bytes(&account(), &link, &slot);
+        let mac = binding_mac(&prf).chain_update(message.bytes()).finalize();
+        assert_hex(
+            "recovery_binding",
+            &mac.into_bytes(),
+            "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
         );
     }
 

@@ -101,8 +101,11 @@ enum Command {
         #[arg(long)]
         device: PathBuf,
     },
-    /// Print the recovery key (24 words) for an unlocked device.
+    /// Make a new recovery key (24 words), replacing any earlier one, and
+    /// print it.
     RecoveryKey {
+        #[arg(long)]
+        account: PathBuf,
         #[arg(long)]
         device: PathBuf,
     },
@@ -326,6 +329,7 @@ fn summary(keys: &AccountKeys) -> Value {
         "auth_public_key": B64.encode(keys.auth_public_key.to_bytes()),
         "record_public_key": B64.encode(keys.record_public_key.to_bytes()),
         "passkeys": keys.passkeys.len(),
+        "recovery_key": keys.recovery.is_some(),
     })
 }
 
@@ -442,9 +446,12 @@ fn run(cli: Cli) -> Result<Value, CliError> {
             write_account(&account, &keys)?;
             Ok(summary(&keys))
         }
-        Command::RecoveryKey { device } => {
+        Command::RecoveryKey { account, device } => {
+            let mut keys = read_account(&account)?;
             let root = read_json::<Device>(&device)?.root()?;
-            Ok(json!({ "words": RecoveryKey::from_root(&root).words().as_str() }))
+            let key = keys.set_recovery_key(&root)?;
+            write_account(&account, &keys)?;
+            Ok(json!({ "words": key.words().as_str() }))
         }
         Command::Recover {
             account,
