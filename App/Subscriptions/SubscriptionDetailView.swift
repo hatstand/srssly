@@ -24,10 +24,7 @@ struct SubscriptionDetailView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink("Articles") {
-                    ArticleTimeline(subscriptions: [subscription], only: subscription.id)
-                        .navigationTitle(subscription.title)
-                }
+                NavigationLink("Articles", value: AppRoute.articles(subscription))
             }
             Section("Name") {
                 TextField("Name", text: $title)
