@@ -101,7 +101,8 @@ struct ArticlePager: View {
 
 /// Reads one article: the saved article or page when there is one, else the feed's
 /// content (with hover text and any extra images from site rules), all from
-/// the offline cache where possible. `showingWebPage` shows the live site.
+/// the offline cache where possible. A teaser whose page isn't saved yet
+/// shows the live page instead. `showingWebPage` shows the live site.
 struct ArticleReaderView: View {
     let article: Article
     let subscription: Subscription?
@@ -132,6 +133,7 @@ struct ArticleReaderView: View {
             extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false
         )
         let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
+        let wantsPage = subscription?.cacheMode != .feedContent && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
         let extracts = CacheModeDetector.effectiveMode(
             subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle
         ) != .fullPage
@@ -154,7 +156,12 @@ struct ArticleReaderView: View {
                 }
                 return .html(ReaderDocument.savedPage(page, pageURL: link, cached: lookup), base: link)
             }
-            return .html(ReaderDocument.feedContent(item, cached: lookup), base: link)
+            let feedContent = ReaderDocument.feedContent(item, cached: lookup)
+            // A teaser (a line of text, or a thumbnail of the comic) isn't
+            // the article: until the page is saved, show it live, with the
+            // teaser if it can't load (offline).
+            if wantsPage, let link { return .url(link, fallbackHTML: feedContent) }
+            return .html(feedContent, base: link)
         }.value
     }
 }

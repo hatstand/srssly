@@ -10,7 +10,8 @@ import WebKit
 struct ReaderWebView: UIViewRepresentable {
     enum Content: Equatable {
         case html(String, base: URL?)
-        case url(URL)
+        /// The live page; `fallbackHTML` is shown if it can't load.
+        case url(URL, fallbackHTML: String? = nil)
     }
 
     let content: Content
@@ -39,9 +40,11 @@ struct ReaderWebView: UIViewRepresentable {
         switch content {
         case .html(let html, let base):
             coordinator.isLivePage = false
+            coordinator.fallback = nil
             web.loadHTMLString(html, baseURL: base)
-        case .url(let url):
+        case .url(let url, let fallbackHTML):
             coordinator.isLivePage = true
+            coordinator.fallback = fallbackHTML.map { ($0, url) }
             web.load(URLRequest(url: url))
         }
     }
@@ -50,6 +53,24 @@ struct ReaderWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var loaded: Content?
         var isLivePage = false
+        /// Reader HTML (and its base URL) for when the live page fails.
+        var fallback: (html: String, base: URL)?
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+            showFallback(webView, error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+            showFallback(webView, error)
+        }
+
+        private func showFallback(_ webView: WKWebView, _ error: any Error) {
+            // A cancelled load is one replaced by another, not a failure.
+            guard let fallback, (error as NSError).code != NSURLErrorCancelled else { return }
+            self.fallback = nil
+            isLivePage = false
+            webView.loadHTMLString(fallback.html, baseURL: fallback.base)
+        }
 
         func webView(
             _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
