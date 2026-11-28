@@ -110,3 +110,30 @@ import Testing
         #expect(ReaderDocument.fileName(from: URL(string: "https://resource/abc.png")!) == nil)
     }
 }
+
+/// Regression: Cyanide & Happiness showed no comic, as it's only an enclosure.
+@Suite struct ReaderEnclosureTests {
+    @Test func cyanideAndHappinessShowsItsComicFromTheCache() throws {
+        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        let item = try #require(feed.items.first)
+        let comic = URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!
+        let shown = ReaderDocument.enclosuresToShow(item.imageEnclosures, feedHTML: item.summaryHTML, base: item.link)
+        #expect(shown == [comic])
+
+        let html = ReaderDocument.feedContent(
+            .init(title: item.title ?? "", byline: "", link: item.link, html: item.summaryHTML,
+                  extraImages: shown.map { ImageReference(url: $0) }),
+            cached: { $0 == comic ? "comic.png" : nil }
+        )
+        let doc = try SwiftSoup.parse(html)
+        #expect(try doc.select("#srssly-content").text() == "New Cyanide and Happiness Comic")
+        #expect(try doc.select("figure.srssly-extra img").attr("src") == "srssly-cache://resource/comic.png")
+    }
+
+    @Test func enclosuresAreLeftOutWhenThePostHasItsOwnImages() {
+        let enclosure = [URL(string: "https://blog.test/featured.jpg")!]
+        #expect(ReaderDocument.enclosuresToShow(enclosure, feedHTML: #"<p>Post</p><img src="/figure.png">"#, base: URL(string: "https://blog.test/post")).isEmpty)
+        #expect(ReaderDocument.enclosuresToShow(enclosure, feedHTML: "<p>Post</p>", base: nil) == enclosure)
+        #expect(ReaderDocument.enclosuresToShow(enclosure, feedHTML: nil, base: nil) == enclosure)
+    }
+}
