@@ -35,12 +35,21 @@ public enum CacheModeDetector {
     }
 
     /// Whether an item's own HTML is worth reading on its own: long enough
-    /// to be the post, or carrying an image (a comic).
+    /// to be the post, or carrying an image (a comic) that isn't just a
+    /// thumbnail of what's on the page.
     public static func hasContent(_ item: ParsedItem) -> Bool {
         let html = item.contentHTML ?? item.summaryHTML ?? ""
-        if !HTMLResources.scan(html, baseURL: item.link).images.isEmpty { return true }
+        let images = HTMLResources.scan(html, baseURL: item.link).images
+        if images.contains(where: { !isThumbnail($0.url) }) { return true }
         if item.enclosures.contains(where: { $0.mimeType?.hasPrefix("image/") == true }) { return true }
         return HTMLResources.visibleTextLength(html) >= fullTextThreshold
+    }
+
+    /// Whether an image's URL says it's a thumbnail, e.g. The Oatmeal's
+    /// `/thumbnails/…` teaser for a comic that is only on the page.
+    public static func isThumbnail(_ url: URL) -> Bool {
+        url.path.lowercased().split(whereSeparator: { "/_-.".contains($0) })
+            .contains { ["thumb", "thumbs", "thumbnail", "thumbnails"].contains(String($0)) }
     }
 }
 

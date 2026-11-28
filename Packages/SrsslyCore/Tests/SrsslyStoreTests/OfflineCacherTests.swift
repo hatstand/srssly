@@ -137,6 +137,23 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(saved.offlineResources == [OfflineFileName.resource(URL(string: "https://news.test/figure.jpg")!)])
     }
 
+    @Test func picturePostsKeepTheComicNotTheNewsBesideIt() async throws {
+        let sub = try subscription("https://comic.test/rss", detected: .extractedArticle)
+        let a = try article(sub, "1", link: "https://comic.test/strip", html: "New Comic: Strip")
+        let paragraph = "<p>" + String(repeating: "The story goes on, and on, and on. ", count: 8) + "</p>"
+        await fetcher.set("https://comic.test/strip", html: """
+            <html><body><div id="comic"><img src="/p1.png"><img src="/p2.png"></div>
+            <div class="post-content">\(paragraph)\(paragraph)</div></body></html>
+            """)
+
+        await makeCacher().run(allowsCellular: false, now: now)
+
+        let page = try #require(try stored(a.key).offlinePageFile.flatMap { cache.page(named: $0) })
+        let fragment = try #require(ArticleExtractor.fragment(fromSavedPage: String(decoding: page, as: UTF8.self)))
+        #expect(fragment.contains("p2.png"))
+        #expect(!fragment.contains("The story goes on"))
+    }
+
     @Test func pagesWithoutAnArticleAreSavedWhole() async throws {
         let sub = try subscription("https://news.test/rss", detected: .extractedArticle)
         let a = try article(sub, "1", link: "https://news.test/app")
@@ -179,11 +196,10 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(await fetcher.requested().filter { $0.lastPathComponent == "today.png" }.count == 1, "shared image fetched once")
     }
 
-    @Test func siteRuleForcesFullPage() async throws {
-        let sub = try subscription("https://theoatmeal.com/feed/rss", detected: .feedContent)
-        let a = try article(sub, "1", link: "https://theoatmeal.com/comics/x", html: #"<img src="https://theoatmeal.com/thumb.png">"#)
-        await fetcher.set("https://theoatmeal.com/comics/x", html: "<p>The whole comic</p>")
-        await fetcher.set("https://theoatmeal.com/thumb.png", bytes: 5)
+    @Test func siteRuleOverridesDetection() async throws {
+        let sub = try subscription("https://www.penny-arcade.com/feed", detected: .feedContent)
+        let a = try article(sub, "1", link: "https://www.penny-arcade.com/comic/x", html: "New Comic: X")
+        await fetcher.set("https://www.penny-arcade.com/comic/x", html: "<p>The whole comic</p>")
 
         await makeCacher().run(allowsCellular: false, now: now)
 
