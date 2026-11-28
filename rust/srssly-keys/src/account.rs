@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::keys::{AuthPublicKey, KeyCheck, RootSecret};
+use crate::keys::{AuthPublicKey, KeyCheck, RecordPublicKey, RootSecret};
 use hmac::Mac as _;
 
 use crate::passkey::{
@@ -66,7 +66,7 @@ pub struct PasskeyInfo {
 }
 
 /// One epoch's public values. Every link after the first is signed by the
-/// previous epoch's auth key, so a device that trusts one epoch can follow
+/// previous epoch's record key, so a device that trusts one epoch can follow
 /// the rotations after it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,18 +74,20 @@ pub struct EpochLink {
     pub epoch: u32,
     pub key_check: KeyCheck,
     pub auth_public_key: AuthPublicKey,
-    /// Ed25519 by the previous epoch's auth key; empty for the first link.
+    pub record_public_key: RecordPublicKey,
+    /// Ed25519 by the previous epoch's record key; empty for the first link.
     #[serde(with = "b64")]
     pub signature: Vec<u8>,
 }
 
 impl EpochLink {
     fn signed_bytes(&self, account: &AccountId) -> Transcript {
-        let mut t = Transcript::new(b"srssly/v2/link");
+        let mut t = Transcript::new(b"srssly/v3/link");
         t.field(account.as_bytes())
             .field(&self.epoch.to_be_bytes())
             .field(self.key_check.as_bytes())
-            .field(&self.auth_public_key.to_bytes());
+            .field(&self.auth_public_key.to_bytes())
+            .field(&self.record_public_key.to_bytes());
         t
     }
 }
@@ -100,21 +102,33 @@ pub struct KnownEpoch {
     pub epoch: u32,
     pub key_check: KeyCheck,
     pub auth_public_key: AuthPublicKey,
+    pub record_public_key: RecordPublicKey,
     pub revision: u64,
 }
 
 /// What a passkey's binding covers: `link`'s values, the passkey's credential
 /// hash and its public key.
 fn binding_bytes(account: &AccountId, link: &EpochLink, p: &PasskeyInfo) -> Transcript {
-    let mut t = Transcript::new(b"srssly/v2/binding");
+    let mut t = Transcript::new(b"srssly/v3/binding");
     t.field(account.as_bytes())
         .field(&link.epoch.to_be_bytes())
         .field(link.key_check.as_bytes())
         .field(&link.auth_public_key.to_bytes())
+        .field(&link.record_public_key.to_bytes())
         .field(p.credential_id_hash.as_bytes())
         .field(&p.wrapped.public_key);
     t
 }
+
+/// Limits on a key record, so one from the relay can't make a sign-in slow or
+/// memory-hungry. Records this crate makes always stay within them.
+pub const MAX_RECORD_BYTES: usize = 1 << 20;
+pub const MAX_PASSKEYS: usize = 32;
+pub const MAX_LABEL_BYTES: usize = 128;
+/// One link per rotation, so this is a lifetime cap: once an account has
+/// this many epochs, rotation is refused for good. Pruning the chain (a link
+/// signed by the current root that restarts it) is future work.
+pub const MAX_EPOCHS: usize = 1024;
 
 /// The key record the relay stores for an account. Everything in it is safe
 /// for the relay to see: public keys, a key check and sealed secrets.
@@ -132,10 +146,14 @@ pub struct AccountKeys {
     pub key_check: KeyCheck,
     /// The current Ed25519 relay-authentication public key.
     pub auth_public_key: AuthPublicKey,
+    /// The current Ed25519 key that signs this record and the next epoch
+    /// link. Separate from the auth key, so nothing the relay gets signed
+    /// at login can ever pass as a record or link signature.
+    pub record_public_key: RecordPublicKey,
     /// Every epoch from the first; the last is the current one.
     pub epochs: Vec<EpochLink>,
     pub passkeys: Vec<PasskeyInfo>,
-    /// Ed25519 signature of everything above by the current auth key, so only
+    /// Ed25519 signature of everything above by the current record key, so only
     /// holders of the root secret can change the record.
     #[serde(with = "b64")]
     pub signature: [u8; 64],
@@ -164,10 +182,12 @@ impl AccountKeys {
     }
 
     fn empty(account_id: AccountId, epoch: u32, root: &RootSecret) -> Self {
+        let derived = root.derive(&account_id);
         let link = EpochLink {
             epoch,
             key_check: root.key_check(&account_id),
-            auth_public_key: root.derive(&account_id).auth_public_key(),
+            auth_public_key: derived.auth_public_key(),
+            record_public_key: derived.record_public_key(),
             signature: Vec::new(),
         };
         Self {
@@ -177,6 +197,7 @@ impl AccountKeys {
             revision: 0,
             key_check: link.key_check,
             auth_public_key: link.auth_public_key,
+            record_public_key: link.record_public_key,
             epochs: vec![link],
             passkeys: Vec::new(),
             signature: [0; 64],
@@ -185,18 +206,20 @@ impl AccountKeys {
 
     /// The bytes the record signature covers: every field but the signature.
     fn signed_bytes(&self) -> Transcript {
-        let mut t = Transcript::new(b"srssly/v2/record");
+        let mut t = Transcript::new(b"srssly/v3/record");
         t.field(&self.version.to_be_bytes())
             .field(self.account_id.as_bytes())
             .field(&self.epoch.to_be_bytes())
             .field(&self.revision.to_be_bytes())
             .field(self.key_check.as_bytes())
             .field(&self.auth_public_key.to_bytes())
+            .field(&self.record_public_key.to_bytes())
             .field(&(self.epochs.len() as u32).to_be_bytes());
         for link in &self.epochs {
             t.field(&link.epoch.to_be_bytes())
                 .field(link.key_check.as_bytes())
                 .field(&link.auth_public_key.to_bytes())
+                .field(&link.record_public_key.to_bytes())
                 .field(&link.signature);
         }
         t.field(&(self.passkeys.len() as u32).to_be_bytes());
@@ -213,20 +236,25 @@ impl AccountKeys {
     }
 
     fn sign(&mut self, root: &RootSecret) {
-        let auth_key = root.derive(&self.account_id).auth_key;
-        self.signature = auth_key.sign(&self.signed_bytes());
+        let record_key = root.derive(&self.account_id).record_key;
+        self.signature = record_key.sign(&self.signed_bytes());
     }
 
     /// Checks that `root` is current and that the record is signed by the
-    /// auth key derived from it. The key comes from the root, not from the
+    /// record key derived from it. The keys come from the root, not from the
     /// record, so a relay can't substitute its own.
     fn verify_signed(&self, root: &RootSecret) -> Result<()> {
         self.check_key_check(root)?;
-        self.verify_signature_by(&root.derive(&self.account_id).auth_public_key())
+        let derived = root.derive(&self.account_id);
+        if derived.auth_public_key() != self.auth_public_key {
+            return Err(Error::Tampered);
+        }
+        self.verify_signature_by(&derived.record_public_key())
     }
 
-    fn verify_signature_by(&self, public: &AuthPublicKey) -> Result<()> {
-        if *public == self.auth_public_key && public.verify(&self.signed_bytes(), &self.signature) {
+    fn verify_signature_by(&self, public: &RecordPublicKey) -> Result<()> {
+        if *public == self.record_public_key && public.verify(&self.signed_bytes(), &self.signature)
+        {
             Ok(())
         } else {
             Err(Error::Tampered)
@@ -239,6 +267,7 @@ impl AccountKeys {
             epoch: self.epoch,
             key_check: self.key_check,
             auth_public_key: self.auth_public_key,
+            record_public_key: self.record_public_key,
             revision: self.revision,
         }
     }
@@ -262,17 +291,21 @@ impl AccountKeys {
         let link = self.epochs.iter().find(|l| l.epoch == known.epoch);
         match link {
             Some(l)
-                if (l.key_check, l.auth_public_key) == (known.key_check, known.auth_public_key) => {
-            }
+                if (l.key_check, l.auth_public_key, l.record_public_key)
+                    == (
+                        known.key_check,
+                        known.auth_public_key,
+                        known.record_public_key,
+                    ) => {}
             _ => return Err(Error::Tampered),
         }
-        self.verify_signature_by(&self.auth_public_key)?;
+        self.verify_signature_by(&self.record_public_key)?;
         Ok(self.known_epoch())
     }
 
     /// Checks the whole record with the current root secret: that `root` is
     /// current, that the epoch chain is intact and that the record is signed
-    /// by the auth key derived from `root`. Until this passes, nothing in a
+    /// by the record key derived from `root`. Until this passes, nothing in a
     /// fetched record (passkeys, labels, epochs, revision) is authenticated,
     /// so call it before showing or acting on one.
     ///
@@ -319,6 +352,12 @@ impl AccountKeys {
         let credential_id_hash = CredentialIdHash::of(credential_id);
         if self.find(&credential_id_hash).is_some() {
             return Err(Error::DuplicatePasskey);
+        }
+        if label.len() > MAX_LABEL_BYTES {
+            return Err(Error::LimitReached("label too long"));
+        }
+        if self.passkeys.len() >= MAX_PASSKEYS {
+            return Err(Error::LimitReached("too many passkeys"));
         }
         let key_pair = PasskeyKeyPair::from_prf(prf);
         let wrapped = WrappedSecret::seal(
@@ -441,8 +480,9 @@ impl AccountKeys {
     /// Removes a passkey from the record. That is not revocation: a device
     /// that already unlocked the root secret keeps it, and the removed passkey
     /// still opens any older copy of the record (a backup, or one the relay
-    /// kept) until the next [`rotate`](Self::rotate). Rotate after removing a
-    /// lost passkey. Refuses to remove the last passkey.
+    /// kept) until the next [`rotate`](Self::rotate). For a lost passkey use
+    /// [`remove_and_rotate`](Self::remove_and_rotate) instead. Refuses to
+    /// remove the last passkey.
     /// Needs the unlocked root secret, to re-sign the record.
     pub fn remove_passkey(
         &mut self,
@@ -465,23 +505,59 @@ impl AccountKeys {
     }
 
     /// Replaces the root secret with a new one, sealed to every registered
-    /// passkey, and returns it. The old secret, any recovery key made from it,
-    /// and any device holding it no longer unlock the account. The caller must
-    /// re-encrypt synced records under the new keys.
+    /// passkey, and returns it. The old secret and any device holding only it
+    /// no longer unlock the account. The caller must re-encrypt synced records
+    /// under the new keys.
+    ///
+    /// The recovery key is the root secret, so rotation always invalidates it:
+    /// show the user a new one ([`RecoveryKey::from_root`]) straight away.
+    ///
+    /// Rotation does not evict a passkey: the new root is sealed to the same
+    /// passkey public keys, and anything that kept a passkey's PRF output
+    /// (a compromised device that unlocked with it, or any device a synced
+    /// passkey reached) opens the new one too. To recover from a compromised
+    /// device: [`verify`](Self::verify) the record and check its passkey list
+    /// for entries the user doesn't recognise (that device held the root and
+    /// could have added its own), register a fresh credential, then call
+    /// [`remove_and_rotate`](Self::remove_and_rotate) with every passkey the
+    /// device used. Fresh credential first: with one synced passkey, removing
+    /// it first would leave none.
     pub fn rotate(&mut self, current: &RootSecret) -> Result<RootSecret> {
+        self.remove_and_rotate(current, &[])
+    }
+
+    /// Removes `remove` and rotates, in one signed change, so the removed
+    /// passkeys never receive the new root. Refuses to remove every passkey.
+    pub fn remove_and_rotate(
+        &mut self,
+        current: &RootSecret,
+        remove: &[CredentialIdHash],
+    ) -> Result<RootSecret> {
         // Only entries a root holder signed get the new secret.
         self.verify_signed(current)?;
+        if remove.iter().any(|h| self.find(h).is_none()) {
+            return Err(Error::UnknownPasskey);
+        }
+        let kept: Vec<_> = (self.passkeys.iter())
+            .filter(|p| !remove.contains(&p.credential_id_hash))
+            .collect();
+        if kept.is_empty() {
+            return Err(Error::LastPasskey);
+        }
+        if self.epochs.len() >= MAX_EPOCHS {
+            return Err(Error::LimitReached("too many epochs"));
+        }
         let root = RootSecret::generate();
         let epoch = self.epoch.checked_add(1).ok_or(Error::Malformed("epoch"))?;
         let mut next = Self::empty(self.account_id, epoch, &root);
         next.revision = self.next_revision()?;
-        // The old auth key vouches for the new epoch, extending the chain.
+        // The old record key vouches for the new epoch, extending the chain.
         let mut link = next.epochs.pop().expect("a new record has one link");
-        let old_key = current.derive(&self.account_id).auth_key;
+        let old_key = current.derive(&self.account_id).record_key;
         link.signature = old_key.sign(&link.signed_bytes(&self.account_id)).to_vec();
         next.epochs = self.epochs.clone();
         next.epochs.push(link);
-        for p in &self.passkeys {
+        for p in kept {
             let wrapped = WrappedSecret::seal(
                 &root,
                 &p.wrapped.public_key,
@@ -513,6 +589,9 @@ impl AccountKeys {
 
     /// Parses a stored record, refusing versions this code doesn't know.
     pub fn from_json(json: &str) -> Result<Self> {
+        if json.len() > MAX_RECORD_BYTES {
+            return Err(Error::Malformed("record too large"));
+        }
         #[derive(Deserialize)]
         struct Version {
             version: u32,
@@ -528,9 +607,23 @@ impl AccountKeys {
         Ok(keys)
     }
 
-    /// Checks what serde can't: at least one passkey, no credential twice,
-    /// and every wrapped secret the length a sealed root secret has.
+    /// Checks what serde can't: the size limits, at least one passkey, no
+    /// credential twice, and every wrapped secret the length a sealed root
+    /// secret has. The limits go first, before the chain's signatures.
     fn validate(&self) -> Result<()> {
+        if self.epochs.len() > MAX_EPOCHS {
+            return Err(Error::Malformed("too many epochs"));
+        }
+        if self.passkeys.len() > MAX_PASSKEYS {
+            return Err(Error::Malformed("too many passkeys"));
+        }
+        if self
+            .passkeys
+            .iter()
+            .any(|p| p.label.len() > MAX_LABEL_BYTES)
+        {
+            return Err(Error::Malformed("label too long"));
+        }
         self.verify_chain()?;
         if self.passkeys.is_empty() {
             return Err(Error::Malformed("no passkeys"));
@@ -558,8 +651,17 @@ impl AccountKeys {
             .ok_or(Error::Malformed("epochs"))?;
         let last = self.epochs.last().expect("not empty");
         if !first.signature.is_empty()
-            || (last.epoch, last.key_check, last.auth_public_key)
-                != (self.epoch, self.key_check, self.auth_public_key)
+            || (
+                last.epoch,
+                last.key_check,
+                last.auth_public_key,
+                last.record_public_key,
+            ) != (
+                self.epoch,
+                self.key_check,
+                self.auth_public_key,
+                self.record_public_key,
+            )
         {
             return Err(Error::Malformed("epochs"));
         }
@@ -569,7 +671,7 @@ impl AccountKeys {
                 .map_err(|_| Error::Malformed("epoch signature"))?;
             let signed = link.signed_bytes(&self.account_id);
             if Some(link.epoch) != previous.epoch.checked_add(1)
-                || !previous.auth_public_key.verify(&signed, signature)
+                || !previous.record_public_key.verify(&signed, signature)
             {
                 return Err(Error::Tampered);
             }
@@ -697,10 +799,10 @@ mod tests {
     fn json_round_trip_and_version_check() {
         let keys = record(&RootSecret::generate());
         assert_eq!(AccountKeys::from_json(&keys.to_json()).unwrap(), keys);
-        let future = keys.to_json().replace("\"version\": 2", "\"version\": 3");
+        let future = keys.to_json().replace("\"version\": 3", "\"version\": 4");
         assert_eq!(
             AccountKeys::from_json(&future),
-            Err(Error::UnsupportedVersion(3))
+            Err(Error::UnsupportedVersion(4))
         );
         let extra = keys.to_json().replacen('{', "{\"extra\": 1,", 1);
         assert_eq!(
@@ -726,6 +828,57 @@ mod tests {
         let mut long = keys.clone();
         long.passkeys[0].wrapped.ciphertext.push(0);
         assert_eq!(parse(&long), Err(Error::Malformed("wrapped secret")));
+    }
+
+    /// Fresh review finding 6: records from the relay are bounded.
+    #[test]
+    fn size_limits() {
+        let root = RootSecret::generate();
+        let keys = record(&root);
+        let parse = |k: &AccountKeys| AccountKeys::from_json(&k.to_json());
+        let mut long = keys.clone();
+        long.passkeys[0].label = "x".repeat(MAX_LABEL_BYTES + 1);
+        assert_eq!(parse(&long), Err(Error::Malformed("label too long")));
+        let mut many = keys.clone();
+        many.passkeys = vec![keys.passkeys[0].clone(); MAX_PASSKEYS + 1];
+        assert_eq!(parse(&many), Err(Error::Malformed("too many passkeys")));
+        let mut epochs = keys.clone();
+        epochs.epochs = vec![keys.epochs[0].clone(); MAX_EPOCHS + 1];
+        assert_eq!(parse(&epochs), Err(Error::Malformed("too many epochs")));
+        let huge = " ".repeat(MAX_RECORD_BYTES + 1);
+        assert_eq!(
+            AccountKeys::from_json(&huge),
+            Err(Error::Malformed("record too large"))
+        );
+
+        // The crate never makes a record it would refuse.
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let too_long = "x".repeat(MAX_LABEL_BYTES + 1);
+        let pk = SoftPasskey::generate();
+        assert_eq!(
+            keys.add_passkey(&root, &pk, &too_long),
+            Err(Error::LimitReached("label too long"))
+        );
+        for _ in 1..MAX_PASSKEYS {
+            keys.add_passkey(
+                &root,
+                &SoftPasskey::generate(),
+                &"x".repeat(MAX_LABEL_BYTES),
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            keys.add_passkey(&root, &pk, "a"),
+            Err(Error::LimitReached("too many passkeys"))
+        );
+        parse(&keys).unwrap();
+        keys.passkeys.truncate(1);
+        keys.epochs = vec![keys.epochs[0].clone(); MAX_EPOCHS];
+        keys.sign(&root);
+        assert_eq!(
+            keys.rotate(&root),
+            Err(Error::LimitReached("too many epochs"))
+        );
     }
 
     #[test]
@@ -841,6 +994,48 @@ mod tests {
         assert_eq!(keys.rotate(&old), Err(Error::WrongRootSecret));
         let labels: Vec<_> = keys.passkeys.iter().map(|p| p.label.as_str()).collect();
         assert_eq!(labels, ["a", "b"]);
+    }
+
+    /// Fresh review finding 3: a passkey whose PRF output leaked keeps
+    /// opening the root after a plain rotation, but not after it is removed
+    /// in the same step.
+    #[test]
+    fn remove_and_rotate_evicts_leaked_passkeys() {
+        let a = SoftPasskey::generate();
+        let b = SoftPasskey::generate();
+        let c = SoftPasskey::generate();
+        let (mut keys, root) = AccountKeys::create(&a, "a").unwrap();
+        keys.add_passkey(&root, &b, "b").unwrap();
+        keys.add_passkey(&root, &c, "c").unwrap();
+        let leaked = b.evaluate_prf(PRF_INPUT).unwrap();
+        let b_hash = CredentialIdHash::of(b.credential_id());
+        let c_hash = CredentialIdHash::of(c.credential_id());
+
+        let mut plain = keys.clone();
+        let new = plain.rotate(&root).unwrap();
+        assert_eq!(
+            plain.unlock_with_prf(b.credential_id(), &leaked).unwrap(),
+            new
+        );
+
+        let revision = keys.revision;
+        let new = keys.remove_and_rotate(&root, &[b_hash, c_hash]).unwrap();
+        assert_eq!(keys.revision, revision + 1);
+        assert_eq!(keys.unlock(&a).unwrap(), new);
+        assert_eq!(
+            keys.unlock_with_prf(b.credential_id(), &leaked),
+            Err(Error::UnknownPasskey)
+        );
+        let a_hash = CredentialIdHash::of(a.credential_id());
+        assert_eq!(
+            keys.remove_and_rotate(&new, &[a_hash]),
+            Err(Error::LastPasskey)
+        );
+        assert_eq!(
+            keys.remove_and_rotate(&new, &[b_hash]),
+            Err(Error::UnknownPasskey)
+        );
+        assert_eq!(AccountKeys::from_json(&keys.to_json()).unwrap(), keys);
     }
 
     #[test]
@@ -966,19 +1161,27 @@ mod tests {
         let mut forged = real.clone();
         let mut link = AccountKeys::empty(real.account_id, 1, &relay_root).epochs[0].clone();
         let challenge = link.signed_bytes(&real.account_id);
-        let auth_key = root.derive(&real.account_id).auth_key;
+        let derived = root.derive(&real.account_id);
+        let auth_key = &derived.auth_key;
         link.signature = auth_key.sign_relay_request(challenge.bytes()).to_vec();
         forged.epoch = 1;
         forged.key_check = link.key_check;
         forged.auth_public_key = link.auth_public_key;
+        forged.record_public_key = link.record_public_key;
         forged.epochs.push(link);
         forged.sign(&relay_root);
         let parse = AccountKeys::from_json(&forged.to_json());
         assert_eq!(parse, Err(Error::Tampered));
-        // Positive control: with a raw signature of the same challenge (what
-        // a public raw sign() would have given) the forgery gets through.
+        // Since the keys are split, not even a raw auth key signature of the
+        // challenge passes as a link signature.
         let link = forged.epochs.last_mut().unwrap();
         link.signature = auth_key.sign(&challenge).to_vec();
+        let parse = AccountKeys::from_json(&forged.to_json());
+        assert_eq!(parse, Err(Error::Tampered));
+        // Positive control: a record key signature of the same link (which
+        // only a root holder can make) does let the forgery through.
+        let link = forged.epochs.last_mut().unwrap();
+        link.signature = derived.record_key.sign(&challenge).to_vec();
         let p = &real.passkeys[0];
         forged.passkeys[0].wrapped = WrappedSecret::seal(
             &relay_root,
@@ -993,7 +1196,12 @@ mod tests {
         assert_eq!(forged.unlock(&a).unwrap(), relay_root);
         let record = real.signed_bytes();
         let signature = auth_key.sign_relay_request(record.bytes());
-        assert!(!real.auth_public_key.verify(&record, &signature));
+        assert!(!real.record_public_key.verify(&record, &signature));
+        assert!(
+            !real
+                .record_public_key
+                .verify(&record, &auth_key.sign(&record))
+        );
     }
 
     #[test]
@@ -1105,6 +1313,7 @@ mod tests {
             epoch,
             key_check: root.key_check(&account()),
             auth_public_key: root.derive(&account()).auth_public_key(),
+            record_public_key: root.derive(&account()).record_public_key(),
             signature: Vec::new(),
         };
         let pk = SoftPasskey::from_parts(b"cred".to_vec(), [9; 32]);
@@ -1127,14 +1336,14 @@ mod tests {
         assert_hex(
             "binding",
             &mac.into_bytes(),
-            "b2b55fb8363fee8da86bf171176e45d7442564ecb3f8f1a6d3dd263836e2f41e",
+            "b0a1c7c129c5b92c2236d1cdc7c0b0d358e6be5df316dde7b65eaab0114d1fab",
         );
         let next = link(&test_root(1), 1).signed_bytes(&account());
-        let signature = test_root(0).derive(&account()).auth_key.sign(&next);
+        let signature = test_root(0).derive(&account()).record_key.sign(&next);
         assert_hex(
             "link_signature",
             &signature,
-            "22262c84fd317a1fed3c402194add22e402d09886751b98d25a6b38f632fac1d5d0b8cc08efbe06f124414040989a9f8c6af5220d32ff7b295d9cc08e4d00506",
+            "82b9ee112d049cd2de6c9b354a838ac9a0ad1db9be09a5f75ccec15f68961ed0103a873418d8369b795e6c041b3ae9be25560c6ce051fcefc825822f259b200e",
         );
     }
 

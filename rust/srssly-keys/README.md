@@ -29,12 +29,12 @@ see: public keys, a key check and sealed secrets.
 | Passkey PRF | WebAuthn `prf` extension, input `srssly/v1/passkey-prf` (the same for every credential, so sign-in needs no username). |
 | Passkey key pair | X25519 via RFC 9180 `DeriveKeyPair` from `HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="x25519")`. The public key is stored on the relay. |
 | Wrapped secret | The root secret sealed with HPKE base mode (DHKEM X25519, HKDF-SHA256, AES-256-GCM), `info="srssly/v1/root-wrap"`, associated data = `"srssly/v1/root-wrap/" ‖ account ID ‖ epoch (u32 BE) ‖ SHA-256(credential ID)`. One per passkey. |
-| Derived keys | `HKDF-SHA256(salt="srssly/v1/root/" ‖ account ID, ikm=root)`: `key-check` (16 bytes, public), `data-key` (AES-256-GCM for records), `auth-key` (Ed25519 seed for relay authentication). |
+| Derived keys | `HKDF-SHA256(salt="srssly/v1/root/" ‖ account ID, ikm=root)`: `key-check` (16 bytes, public), `data-key` (AES-256-GCM for records), `auth-key` (Ed25519 seed for relay authentication), `record-key` (Ed25519 seed that signs the key record and epoch links, kept apart from `auth-key` so a relay login can never yield a record or link signature). |
 | Recovery key | The root secret as 24 BIP39 English words. Optional. |
-| Relay request signature | Ed25519 by the auth key over `srssly/v2/relay-auth` ‖ request, length-prefixed. `AuthKey::sign_relay_request` is the only public way to sign, so a request the relay chooses can't come back as a record or link signature. |
-| Record signature | Ed25519 by the current auth key over every field of the record, each length-prefixed (u32 BE) after the label `srssly/v2/record`. |
-| Epoch link | One per epoch: key check and auth public key. Each after the first is signed by the previous epoch's auth key over `srssly/v2/link` ‖ account ‖ epoch ‖ key check ‖ auth public key. |
-| Passkey binding | `HMAC-SHA256(HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="binding-mac"), "srssly/v2/binding" ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ credential hash ‖ passkey public key)`, at the epoch the passkey was bound. |
+| Relay request signature | Ed25519 by the auth key over `srssly/v3/relay-auth` ‖ request, length-prefixed. `AuthKey::sign_relay_request` is the only public way to sign, and the record key can't be used outside the crate. |
+| Record signature | Ed25519 by the current record key over every field of the record, each length-prefixed (u32 BE) after the label `srssly/v3/record`. |
+| Epoch link | One per epoch: key check, auth public key and record public key. Each after the first is signed by the previous epoch's record key over `srssly/v3/link` ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key. |
+| Passkey binding | `HMAC-SHA256(HKDF-SHA256(salt="srssly/v1/passkey-kem", ikm=PRF output, info="binding-mac"), "srssly/v3/binding" ‖ account ‖ epoch ‖ key check ‖ auth public key ‖ record public key ‖ credential hash ‖ passkey public key)`, at the epoch the passkey was bound. |
 
 Because each passkey is represented by a public key, the root secret can be
 sealed to every passkey without asking each one again. That is what makes
@@ -45,16 +45,26 @@ these work:
 - **Removal.** Deletes that passkey's wrapped copy. It can't undo a device
   that already unlocked the secret; rotation does that.
 - **Rotation.** A new root secret and epoch, re-sealed to every registered
-  passkey. Old devices, wrapped copies and recovery keys stop working. (Synced
-  records then need re-encrypting under the new data key; that's for the sync
-  layer.)
+  passkey. Devices holding only the old root, old wrapped copies and the old
+  recovery key stop working, so show a new recovery key after every
+  rotation. (Synced records then need re-encrypting under the new data key;
+  that's for the sync layer.)
+- **Recovering from a compromised device.** Rotation re-seals to the same
+  passkey public keys, so anything that kept a passkey's PRF output opens
+  the new root too; with a synced passkey, that is every device it reached.
+  Verify the record and check the passkey list for entries the user doesn't
+  recognise (that device held the root and could have added its own).
+  Register a fresh credential, then call `remove_and_rotate` with every
+  passkey the device used, so they never receive the new root. The fresh
+  credential comes first: with one synced passkey there is nothing else
+  left to unlock with.
 
 ## Why the relay can't forge the record
 
 The relay can rewrite the record it stores, so the record authenticates
-itself (format version 2):
+itself (format version 3):
 
-- **Changes need the root.** Every change is signed with the current auth
+- **Changes need the root.** Every change is signed with the current record
   key. `add_passkey`, `remove_passkey` and `rotate` check that signature
   with the key derived from the caller's root, so an entry the relay slips
   in never receives a rotated secret.
@@ -75,7 +85,7 @@ itself (format version 2):
   an old binding vouches for it.
 - **Devices that have seen the account check for forks.** `verify(&root)`
   and `verify_successor` return a `KnownEpoch` (public values: epoch, key
-  check, auth public key, revision). Store it beside the root, but only for a
+  check, auth and record public keys, revision). Store it beside the root, but only for a
   record the relay holds (one just fetched, or an upload it accepted): a
   local change it never got would make its record look stale. Before
   trusting a fetched record, and above all before unlocking with a passkey
@@ -96,10 +106,13 @@ software stand-in that behaves like a CTAP2 authenticator with
 `hmac-secret`: `HMAC-SHA-256(credRandom, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input))`. It is
 only compiled in tests or with the `soft-passkey` feature (which the `cli`
 feature turns on). No feature is on by default, so app builds never contain
-it; CI checks the iOS library for its symbols.
+it. CI checks that the FFI crate enables no srssly-keys feature (the real
+guard), and, as a backstop, `scripts/check-app-lib.sh` looks for the
+test-only symbols in the Linux and iOS libraries. Being a symbol check, it
+can't see code that was inlined away.
 Anything that can report a credential ID and PRF output (a browser, a
 platform passkey API) can also be used directly, through the `*_with_prf`
-functions or the CLI's `--credential-id`/`--prf` flags.
+functions or the CLI's `--credential-id`/`--prf-file` flags.
 
 Planned: YubiKeys over CTAP2 `hmac-secret`, and Touch ID / platform passkeys,
 for manual testing.
@@ -118,18 +131,21 @@ srssly-keys add-passkey --account acct.json --device dev.json --passkey b.json -
 srssly-keys list --account acct.json
 srssly-keys unlock --account acct.json --passkey b.json --device-out dev2.json
 srssly-keys recovery-key --device dev.json
-srssly-keys recover --account acct.json --words "…24 words…" --device-out dev3.json
+srssly-keys recover --account acct.json --words-file words.txt --device-out dev3.json
 srssly-keys rotate --account acct.json --device dev.json
 srssly-keys remove-passkey --account acct.json --device dev.json --passkey b.json
 srssly-keys verify --account acct.json --device dev.json
-# A real authenticator: pass what the browser's PRF extension returned.
-srssly-keys unlock --account acct.json --credential-id <base64url> --prf <base64url>
+# A real authenticator: pass what the browser's PRF extension returned. Secrets
+# come from a file or stdin (`-`), never an argument, to keep them out of the
+# process list and shell history.
+echo <base64url> | srssly-keys unlock --account acct.json --credential-id <base64url> --prf-file -
 ```
 
-`acct.json` is what the relay would store. `dev.json` stands in for a device's
+Files are replaced atomically (written beside the old one, then renamed),
+so a crash mid-`rotate` can't truncate one. `acct.json` is what the relay would store. `dev.json` stands in for a device's
 Keychain and holds the root secret in plain text, so it is for testing only.
 
 Error codes: `wrong_passkey`, `unknown_passkey`, `duplicate_passkey`,
 `last_passkey`, `decryption_failed`, `wrong_root_secret`,
-`invalid_recovery_key`, `unsupported_version`, `authenticator`, `tampered`, `stale`, `malformed`,
+`invalid_recovery_key`, `unsupported_version`, `authenticator`, `tampered`, `stale`, `limit_reached`, `malformed`,
 `io`, `usage`.
