@@ -112,7 +112,15 @@ struct ArticleReaderView: View {
 
     var body: some View {
         ReaderWebView(content: content ?? .html("", base: nil), cache: offlineCacher?.cache)
-            .task(id: showingWebPage) { content = await makeContent() }
+            // Rebuilt once caching finishes, which may bring page extras.
+            .task(id: ContentKey(showingWebPage: showingWebPage, cachedAt: article.offlineCachedAt)) {
+                content = await makeContent()
+            }
+    }
+
+    private struct ContentKey: Hashable {
+        var showingWebPage: Bool
+        var cachedAt: Date?
     }
 
     /// Builds the reader HTML off the main actor; parsing a big page can
@@ -129,7 +137,8 @@ struct ArticleReaderView: View {
         let item = ReaderDocument.Item(
             title: article.title, byline: byline, link: link,
             html: article.contentHTML ?? article.summaryHTML,
-            extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false
+            extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false,
+            hidesExtraImages: rule?.hidesExtraImages ?? false
         )
         let extracts = CacheModeDetector.effectiveMode(
             subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle

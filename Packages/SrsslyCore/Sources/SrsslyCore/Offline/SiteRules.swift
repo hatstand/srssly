@@ -20,11 +20,14 @@ public struct SiteRule: Sendable, Equatable {
     /// Whether the site answers with an HTTP error status (SMBC: 500) while
     /// still sending the whole page, so the page is read anyway.
     public var pagesHaveErrorStatus: Bool
+    /// Whether page images the feed leaves out start hidden behind a button,
+    /// like SMBC's red button for its bonus panel.
+    public var hidesExtraImages: Bool
 
     public init(
         name: String, hosts: [String], cacheMode: CacheMode? = nil,
         pageImageSelectors: [String] = [], showsImageTitles: Bool = false,
-        pagesHaveErrorStatus: Bool = false
+        pagesHaveErrorStatus: Bool = false, hidesExtraImages: Bool = false
     ) {
         self.name = name
         self.hosts = hosts
@@ -32,6 +35,7 @@ public struct SiteRule: Sendable, Equatable {
         self.pageImageSelectors = pageImageSelectors
         self.showsImageTitles = showsImageTitles
         self.pagesHaveErrorStatus = pagesHaveErrorStatus
+        self.hidesExtraImages = hidesExtraImages
     }
 
     public func matches(_ url: URL) -> Bool {
@@ -51,7 +55,7 @@ public enum SiteRules {
         SiteRule(
             name: "SMBC", hosts: ["smbc-comics.com"],
             pageImageSelectors: ["#cc-comic", "#aftercomic img"], showsImageTitles: true,
-            pagesHaveErrorStatus: true
+            pagesHaveErrorStatus: true, hidesExtraImages: true
         ),
         // Feeds that carry only a thumbnail or teaser of the comic.
         SiteRule(name: "The Oatmeal", hosts: ["theoatmeal.com"], cacheMode: .fullPage),

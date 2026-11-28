@@ -66,6 +66,27 @@ import Testing
         #expect(try doc.select("figure.srssly-extra img").attr("src") == "srssly-cache://resource/bonus.png")
     }
 
+    @Test func hidesExtrasBehindAButton() throws {
+        let comic = URL(string: "https://www.smbc-comics.com/comics/today.png")!
+        let bonus = URL(string: "https://www.smbc-comics.com/comics/todayafter.png")!
+        var item = ReaderDocument.Item(
+            title: "SMBC", byline: "", link: link,
+            html: #"<img src="https://www.smbc-comics.com/comics/today.png">"#,
+            extraImages: [ImageReference(url: comic), ImageReference(url: bonus)],
+            hidesExtraImages: true
+        )
+        let doc = try parse(ReaderDocument.feedContent(item, cached: noCache))
+        let details = try doc.select("details.srssly-bonus")
+        #expect(details.size() == 1)
+        #expect(!details.hasAttr("open"), "starts closed")
+        #expect(try details.select("summary").size() == 1)
+        #expect(try details.select("figure.srssly-extra img").attr("src") == bonus.absoluteString)
+
+        item.extraImages = [ImageReference(url: comic)]
+        let noBonus = try parse(ReaderDocument.feedContent(item, cached: noCache))
+        #expect(try noBonus.select("details").isEmpty(), "no button when there's nothing to reveal")
+    }
+
     @Test func removesScriptsAndHandlers() throws {
         let html = ReaderDocument.feedContent(
             .init(title: "T", byline: "", link: link, html: #"<p onclick="evil()">Hi</p><script>evil()</script><a href="javascript:evil()">x</a>"#),
