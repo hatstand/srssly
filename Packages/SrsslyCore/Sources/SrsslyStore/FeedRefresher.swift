@@ -84,7 +84,7 @@ public actor FeedRefresher: ModelActor {
         for sub in subscriptions {
             guard let url = sub.feedURL else { continue }
             let state = states[sub.id]
-            if !force, !policy.isDue(
+            if !force, !Self.awaitsHTTPSUpgrade(url, lastError: state?.lastError), !policy.isDue(
                 lastAttempt: state?.lastAttemptAt, consecutiveFailures: state?.consecutiveFailures ?? 0,
                 latestItem: state?.latestItemAt, now: now
             ) { continue }
@@ -116,6 +116,14 @@ public actor FeedRefresher: ModelActor {
         }
         log.notice("Refreshed \(summary.attempted) feeds: \(summary.updated) updated, \(summary.unchanged) unchanged, \(summary.failed) failed, \(summary.newArticles) new articles")
         return summary
+    }
+
+    /// A plain http feed that hasn't been tried over https yet: it failed
+    /// App Transport Security in a build without the upgrade, and may be
+    /// backed off for up to a day. Once fetched, it is either on https or
+    /// failed with `httpsFailed`, and the usual schedule applies.
+    static func awaitsHTTPSUpgrade(_ url: URL, lastError: String?) -> Bool {
+        url.scheme?.lowercased() == "http" && !(lastError?.hasPrefix("httpsFailed(") ?? false)
     }
 
     private func fetchAll(_ jobs: [(UUID, FetchRequest)]) async -> [(UUID, Result<FetchResult, FetchError>)] {

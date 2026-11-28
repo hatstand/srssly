@@ -139,6 +139,24 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         #expect(forced.attempted == 1)
     }
 
+    @Test func httpFeedBackedOffBeforeTheUpgradeIsRetriedOnce() async throws {
+        // Earlier builds failed it on App Transport Security and backed off.
+        let http = URL(string: "http://b.test/feed")!
+        _ = try addSubscription(http)
+        await fetcher.set(http, .failure(.httpsFailed(.http(status: 403))))
+        let state = FeedFetchState(subscriptionID: FeedURL.subscriptionID(for: http))
+        state.lastAttemptAt = now
+        state.consecutiveFailures = 6
+        state.lastError = "transport(\"App Transport Security policy requires the use of a secure connection.\")"
+        container.mainContext.insert(state)
+        try container.mainContext.save()
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+
+        #expect(await refresher.refresh(now: now.addingTimeInterval(60)).attempted == 1)
+        // Failed over https too: back to the usual backoff.
+        #expect(await refresher.refresh(now: now.addingTimeInterval(120)).attempted == 0)
+    }
+
     @Test func failuresCountUpAndBackOff() async throws {
         _ = try addSubscription()
         await fetcher.set(feedURL, .failure(.http(status: 500)))
