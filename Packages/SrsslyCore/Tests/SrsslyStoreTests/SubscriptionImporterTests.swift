@@ -50,6 +50,13 @@ import Testing
         #expect(sub.title == "")
     }
 
+    @Test func filesTypedURLInFolder() throws {
+        let sub = try #require(try SubscriptionImporter.add(typed: "a.test/feed", folder: "Comics", to: context))
+        #expect(sub.folder == "Comics")
+        let loose = try #require(try SubscriptionImporter.add(typed: "b.test/feed", to: context))
+        #expect(loose.folder == nil)
+    }
+
     @Test func rejectsBadOrDuplicateTypedURL() throws {
         #expect(try SubscriptionImporter.add(typed: "", to: context) == nil)
         #expect(try SubscriptionImporter.add(typed: "ftp://x.test/feed", to: context) == nil)

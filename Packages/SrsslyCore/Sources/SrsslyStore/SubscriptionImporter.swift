@@ -43,9 +43,10 @@ public enum SubscriptionImporter {
 
     /// Subscribes to a URL the user typed: a feed, or a site whose feed the
     /// first refresh will discover. Adds `https://` when there is no scheme.
-    /// Returns nil if it isn't a usable URL or is already subscribed.
+    /// Files it in `folder` if given. Returns nil if it isn't a usable URL
+    /// or is already subscribed.
     @discardableResult
-    public static func add(typed input: String, to context: ModelContext) throws -> Subscription? {
+    public static func add(typed input: String, folder: String? = nil, to context: ModelContext) throws -> Subscription? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if text.lowercased().hasPrefix("feed:") { text = String(text.dropFirst(5)).replacingOccurrences(of: "//", with: "", options: .anchored) }
@@ -53,7 +54,7 @@ public enum SubscriptionImporter {
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host() != nil else {
             return nil
         }
-        let summary = try add([OPMLFeed(title: "", feedURL: url)], to: context)
+        let summary = try add([OPMLFeed(title: "", feedURL: url, folder: folder)], to: context)
         guard summary.added == 1 else { return nil }
         let key = FeedURL.canonicalKey(for: url)
         return try context.fetch(FetchDescriptor<Subscription>(predicate: #Predicate { $0.canonicalKey == key })).first
