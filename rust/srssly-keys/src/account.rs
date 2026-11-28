@@ -109,14 +109,20 @@ pub struct KnownEpoch {
 /// What a passkey's binding covers: `link`'s values, the passkey's credential
 /// hash and its public key.
 fn binding_bytes(account: &AccountId, link: &EpochLink, p: &PasskeyInfo) -> Transcript {
-    let mut t = Transcript::new(b"srssly/v3/binding");
+    let mut t = epoch_transcript(b"srssly/v3/binding", account, link);
+    t.field(p.credential_id_hash.as_bytes())
+        .field(&p.wrapped.public_key);
+    t
+}
+
+/// `label`, then `account` and `link`'s values: the start of a binding.
+fn epoch_transcript(label: &[u8], account: &AccountId, link: &EpochLink) -> Transcript {
+    let mut t = Transcript::new(label);
     t.field(account.as_bytes())
         .field(&link.epoch.to_be_bytes())
         .field(link.key_check.as_bytes())
         .field(&link.auth_public_key.to_bytes())
-        .field(&link.record_public_key.to_bytes())
-        .field(p.credential_id_hash.as_bytes())
-        .field(&p.wrapped.public_key);
+        .field(&link.record_public_key.to_bytes());
     t
 }
 
@@ -385,13 +391,37 @@ impl AccountKeys {
 
     /// A binding for `info` at the current epoch.
     fn current_binding(&self, info: &PasskeyInfo, prf: &PrfOutput) -> Binding {
+        self.bind(prf, |link| binding_bytes(&self.account_id, link, info))
+    }
+
+    /// `prf`'s binding MAC over `message` for the current epoch's link.
+    fn bind(&self, prf: &PrfOutput, message: impl Fn(&EpochLink) -> Transcript) -> Binding {
         let link = self.epochs.last().expect("a record has at least one epoch");
-        let message = binding_bytes(&self.account_id, link, info);
-        let mac = binding_mac(prf).chain_update(message.bytes()).finalize();
+        let mac = binding_mac(prf).chain_update(message(link).bytes());
         Binding {
             epoch: self.epoch,
-            mac: mac.into_bytes().into(),
+            mac: mac.finalize().into_bytes().into(),
         }
+    }
+
+    /// Checks `binding` (the relay can seal a root of its own to any stored
+    /// public key, but can't make this MAC), then that the chain carries its
+    /// epoch to the current one, which `root` must match and sign.
+    fn check_binding(
+        &self,
+        binding: &Binding,
+        prf: &PrfOutput,
+        message: impl Fn(&EpochLink) -> Transcript,
+        root: &RootSecret,
+    ) -> Result<()> {
+        let link = self.epochs.iter().find(|l| l.epoch == binding.epoch);
+        let link = link.ok_or(Error::Tampered)?;
+        binding_mac(prf)
+            .chain_update(message(link).bytes())
+            .verify_slice(&binding.mac)
+            .map_err(|_| Error::Tampered)?;
+        self.verify_chain()?;
+        self.verify_signed(root)
     }
 
     /// Unlocks with a passkey, then rebinds it to the current epoch if its
@@ -454,19 +484,11 @@ impl AccountKeys {
             self.epoch,
             &hash,
         )?;
-        // The relay can seal a root of its own to the passkey's public key,
-        // so trust nothing until the passkey's own binding checks out: it
+        // Trust nothing until the passkey's own binding checks out: it
         // vouches for its epoch, the chain for every epoch after that, and
         // the current epoch for the root and the record signature.
-        let link = self.epochs.iter().find(|l| l.epoch == info.binding.epoch);
-        let link = link.ok_or(Error::Tampered)?;
-        let message = binding_bytes(&self.account_id, link, info);
-        binding_mac(prf)
-            .chain_update(message.bytes())
-            .verify_slice(&info.binding.mac)
-            .map_err(|_| Error::Tampered)?;
-        self.verify_chain()?;
-        self.verify_signed(&root)?;
+        let message = |link: &EpochLink| binding_bytes(&self.account_id, link, info);
+        self.check_binding(&info.binding, prf, message, &root)?;
         Ok(root)
     }
 
