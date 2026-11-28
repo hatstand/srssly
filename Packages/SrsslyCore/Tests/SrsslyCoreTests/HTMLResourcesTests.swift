@@ -105,6 +105,32 @@ import Testing
         #expect(CacheModeDetector.detect(items) == .extractedArticle)
     }
 
+    @Test func thumbnailsAreTeasersNotComics() {
+        // The Oatmeal: a linked thumbnail, a line of text, "View on my website".
+        let items = (0..<4).map {
+            ParsedItem(guid: "\($0)", link: link, summaryHTML: #"""
+            <a href="https://site.test/post"><img width="600" src="https://cdn.test/img/thumbnails/c\#($0)_big.png"></a>
+            <p>I have exciting news.</p><a href="https://site.test/post">View on my website</a>
+            """#)
+        }
+        #expect(CacheModeDetector.detect(items) == .extractedArticle)
+    }
+
+    @Test func thumbnailURLs() {
+        for path in ["/thumbnails/a.png", "/thumbs/a.png", "/a_thumb.jpg", "/a-thumbnail.webp", "/img/thumb/a.gif"] {
+            #expect(CacheModeDetector.isThumbnail(URL(string: "https://cdn.test" + path)!), "\(path)")
+        }
+        // Full comics, including ones whose names merely contain "thumb".
+        for path in ["/comics/5970.png", "/comics/thumbsucker.png", "/wp-content/uploads/actually-1.png"] {
+            #expect(!CacheModeDetector.isThumbnail(URL(string: "https://cdn.test" + path)!), "\(path)")
+        }
+    }
+
+    @Test func aFullImageBesideAThumbnailCounts() {
+        let item = ParsedItem(link: link, summaryHTML: #"<img src="https://cdn.test/thumbs/t.png"><img src="https://cdn.test/comics/c.png">"#)
+        #expect(CacheModeDetector.hasContent(item))
+    }
+
     @Test func itemsWithoutLinksHaveNothingToFetch() {
         #expect(CacheModeDetector.detect([ParsedItem(title: "Note", summaryHTML: "short")]) == .feedContent)
         #expect(CacheModeDetector.detect([]) == .feedContent)
