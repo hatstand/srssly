@@ -71,13 +71,15 @@ final class LaunchTests: XCTestCase {
         list.tap()
         XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
 
-        app.cells.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Articles"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["Subscriptions"].exists)
+        // A sample feed; its page is titled with the feed's name.
+        app.staticTexts["xkcd"].firstMatch.tap()
+        let feedPage = app.navigationBars["xkcd"]
+        XCTAssertTrue(feedPage.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["Subscriptions"].exists, app.debugDescription)
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Articles"].exists)
+        feedPage.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(feedPage.exists)
     }
 
     /// Records launch time. Set a baseline in Xcode (Report navigator) to make
