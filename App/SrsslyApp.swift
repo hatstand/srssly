@@ -55,9 +55,10 @@ struct SrsslyApp: App {
         .backgroundTask(.appRefresh(BackgroundRefresh.refreshID)) { [container, refresher, offlineCacher] in
             // Schedule the next one first, in case this run is cut short.
             BackgroundRefresh.schedule()
-            await refresher?.refresh()
+            let summary = await refresher?.refresh()
             // Badge first: it is quick, and what the user sees.
             await AppBadge.update(container: container)
+            if let summary { await ArticleAlerts.post(for: summary, container: container) }
             // Use what's left of the ~30 seconds to save the newest articles.
             await offlineCacher?.run(allowsCellular: OfflineSettings.allowsCellular)
         }

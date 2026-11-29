@@ -29,8 +29,9 @@ enum BackgroundCaching {
             let box = TaskBox(task: task)
             schedule()
             let work = Task {
-                await refresher.refresh()
+                let summary = await refresher.refresh()
                 await AppBadge.update(container: refresher.modelContainer)
+                await ArticleAlerts.post(for: summary, container: refresher.modelContainer)
                 await cacher.run(allowsCellular: OfflineSettings.allowsCellular)
                 await cacher.prune()
             }
