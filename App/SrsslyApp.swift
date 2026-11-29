@@ -45,15 +45,19 @@ struct SrsslyApp: App {
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
+            // Reading in the app changes the count, so update it on leaving.
+            if phase == .background { Task { await AppBadge.update(container: container) } }
             if phase == .background, refresher != nil {
                 BackgroundRefresh.schedule()
                 if offlineCacher != nil { BackgroundCaching.schedule() }
             }
         }
-        .backgroundTask(.appRefresh(BackgroundRefresh.refreshID)) { [refresher, offlineCacher] in
+        .backgroundTask(.appRefresh(BackgroundRefresh.refreshID)) { [container, refresher, offlineCacher] in
             // Schedule the next one first, in case this run is cut short.
             BackgroundRefresh.schedule()
             await refresher?.refresh()
+            // Badge first: it is quick, and what the user sees.
+            await AppBadge.update(container: container)
             // Use what's left of the ~30 seconds to save the newest articles.
             await offlineCacher?.run(allowsCellular: OfflineSettings.allowsCellular)
         }

@@ -60,6 +60,11 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .onAppear { LaunchMetrics.firstContentAppeared() }
+        // Ask for badge permission once there is something to count, not
+        // at first launch. iOS shows the prompt only once.
+        .task(id: subscriptions.isEmpty) {
+            if !subscriptions.isEmpty, AppBadge.isEnabled { await AppBadge.requestAuthorization() }
+        }
         // An OPML file opened from Files, Google Drive or the share sheet.
         .onOpenURL { url in
             guard url.isFileURL else { return }

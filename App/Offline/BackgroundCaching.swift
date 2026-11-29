@@ -30,6 +30,7 @@ enum BackgroundCaching {
             schedule()
             let work = Task {
                 await refresher.refresh()
+                await AppBadge.update(container: refresher.modelContainer)
                 await cacher.run(allowsCellular: OfflineSettings.allowsCellular)
                 await cacher.prune()
             }
