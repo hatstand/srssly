@@ -251,3 +251,45 @@ import Testing
         #expect(item.imageEnclosures == [URL(string: "https://x/c.png")!])
     }
 }
+
+/// Google Alerts: titles are `type="html"`, escaped twice, with the search
+/// terms in `<b>`. Saved from John's "clementine player" alert on
+/// 2026-11-29, with the account and alert IDs zeroed.
+@Suite struct GoogleAlertsFeedTests {
+    @Test func titlesArePlainText() throws {
+        let feed = try FeedParser.parse(try Fixture.data("googlealerts-feed.xml"))
+        #expect(feed.title == "Google Alert - clementine player")
+        #expect(feed.items.map(\.title) == [
+            "Claudia Schiffer's daughter Clementine leads debutantes making glittering society debut at ...",
+            "Carolina Herrera's granddaughter Olimpia Baez-Herrera makes high society debut in Paris",
+        ])
+    }
+}
+
+@Suite struct FeedTitleTests {
+    private func itemTitle(_ xml: String) throws -> String? {
+        try FeedParser.parse(Data(xml.utf8)).items.first?.title
+    }
+
+    @Test func rssTitleEntitiesAreDecoded() throws {
+        let title = try itemTitle("""
+        <rss version="2.0"><channel><title>T</title>
+          <item><title>It&amp;#8217;s &amp;lt;3 &lt;i&gt;here&lt;/i&gt; &amp;amp;  there</title></item>
+        </channel></rss>
+        """)
+        #expect(title == "It\u{2019}s <3 here & there")
+    }
+
+    @Test func atomTextTitleIsLeftAlone() throws {
+        let title = try itemTitle("""
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+          <entry><title>Why &lt;b&gt; beats &amp;amp;</title></entry>
+        </feed>
+        """)
+        #expect(title == "Why <b> beats &amp;")
+    }
+
+    @Test func plainTitlesSkipTheParser() {
+        #expect(HTMLText.plain("Orbital  Mechanics") == "Orbital  Mechanics")
+    }
+}
