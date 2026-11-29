@@ -118,6 +118,11 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "C", published: now)]))
         let refresher = FeedRefresher(container: container, fetcher: fetcher)
         await refresher.refresh(now: now)
+        let context = ModelContext(container)
+        let cached = try #require(try context.fetch(FetchDescriptor<Article>()).first)
+        cached.offlineCachedAt = now
+        cached.offlineAttempts = 3
+        try context.save()
 
         await fetcher.set(feedURL, updated([ParsedItem(
             guid: "1", title: "C", published: now, enclosures: [Enclosure(url: image, mimeType: "image/png")]
@@ -125,6 +130,9 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         await refresher.refresh(force: true, now: now.addingTimeInterval(60))
 
         #expect(try articles().map(\.imageEnclosures) == [[image]])
+        let refetched = try #require(try articles().first)
+        #expect(refetched.offlineCachedAt == nil, "cached again to save the new image")
+        #expect(refetched.offlineAttempts == 0)
     }
 
     @Test func skipsFeedsThatAreNotDueUnlessForced() async throws {

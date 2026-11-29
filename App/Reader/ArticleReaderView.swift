@@ -100,7 +100,7 @@ struct ArticlePager: View {
 }
 
 /// Reads one article: the saved article or page when there is one, else the feed's
-/// content (with hover text and any extra images from site rules), all from
+/// content (with its image enclosures, hover text and any extra images from site rules), all from
 /// the offline cache where possible. A teaser whose page isn't saved yet
 /// shows the live page instead. `showingWebPage` shows the live site.
 struct ArticleReaderView: View {
@@ -127,13 +127,19 @@ struct ArticleReaderView: View {
         let rule = SiteRules.rule(article: link, feed: subscription?.feedURL)
         let byline = [subscription?.title, article.publishedAt.formatted(date: .abbreviated, time: .shortened)]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let html = article.contentHTML ?? article.summaryHTML
+        let enclosures = ReaderDocument.enclosuresToShow(article.imageEnclosures, feedHTML: html, base: link)
         let item = ReaderDocument.Item(
             title: article.title, byline: byline, link: link,
-            html: article.contentHTML ?? article.summaryHTML,
-            extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false
+            html: html,
+            // The feed's image enclosures (the comic, on Cyanide & Happiness)
+            // come first, then images a site rule found on the page.
+            extraImages: enclosures.map { ImageReference(url: $0) } + article.extraImages,
+            showsImageTitles: rule?.showsImageTitles ?? false
         )
         let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
-        let wantsPage = subscription?.cacheMode != .feedContent && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
+        let wantsPage = subscription?.cacheMode != .feedContent && enclosures.isEmpty
+            && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
         let extracts = CacheModeDetector.effectiveMode(
             subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle
         ) != .fullPage

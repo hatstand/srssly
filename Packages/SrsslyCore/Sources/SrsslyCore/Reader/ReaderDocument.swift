@@ -49,6 +49,14 @@ public enum ReaderDocument {
         }
     }
 
+    /// The image enclosures worth showing with an item: all of them when the
+    /// item's HTML has no images (Cyanide & Happiness, whose comic is only
+    /// an enclosure), else none, as they'd repeat a post's own pictures.
+    public static func enclosuresToShow(_ enclosures: [URL], feedHTML: String?, base: URL?) -> [URL] {
+        guard !enclosures.isEmpty, HTMLResources.scan(feedHTML ?? "", baseURL: base).images.isEmpty else { return [] }
+        return enclosures
+    }
+
     /// Returns the cached file name for a remote URL, or nil if not cached.
     public typealias CacheLookup = (URL) -> String?
 

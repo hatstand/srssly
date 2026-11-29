@@ -222,7 +222,12 @@ public actor FeedRefresher: ModelActor {
                 if article.title != title { article.title = title }
                 if article.summaryHTML != item.summaryHTML { article.summaryHTML = item.summaryHTML }
                 if article.contentHTML != item.contentHTML { article.contentHTML = item.contentHTML }
-                if article.imageEnclosures != item.imageEnclosures { article.imageEnclosures = item.imageEnclosures }
+                if article.imageEnclosures != item.imageEnclosures {
+                    article.imageEnclosures = item.imageEnclosures
+                    // Cache again, to save the new images.
+                    article.offlineCachedAt = nil
+                    article.offlineAttempts = 0
+                }
                 if let date = item.date, article.publishedAt != date { article.publishedAt = date }
             } else {
                 modelContext.insert(Article(

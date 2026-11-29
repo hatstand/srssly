@@ -95,6 +95,25 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(cache.hasResource(URL(string: "https://comic.test/c/1.png")!))
     }
 
+    /// Regression: Cyanide & Happiness's comic is only an enclosure.
+    @Test func cyanideAndHappinessComicIsCachedFromItsEnclosure() async throws {
+        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        let item = try #require(feed.items.first)
+        let comic = try #require(item.imageEnclosures.first)
+        let sub = try subscription("https://explosm.net/rss.xml", detected: CacheModeDetector.detect(feed.items))
+        let a = try article(sub, "1", link: item.link?.absoluteString, html: item.summaryHTML)
+        a.imageEnclosures = item.imageEnclosures
+        try container.mainContext.save()
+        await fetcher.set(comic.absoluteString, bytes: 100)
+
+        let summary = await makeCacher().run(allowsCellular: false, now: now)
+
+        #expect(summary.cached == 1)
+        #expect(await fetcher.requested() == [comic], "only the comic, not the page")
+        #expect(try stored(a.key).offlineResources == [OfflineFileName.resource(comic)])
+        #expect(cache.hasResource(comic))
+    }
+
     @Test func fullPageSavesThePageAndItsImages() async throws {
         let sub = try subscription("https://news.test/rss", mode: .fullPage)
         let a = try article(sub, "1", link: "https://news.test/story", html: "Teaser")
