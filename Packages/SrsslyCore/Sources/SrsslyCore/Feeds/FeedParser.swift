@@ -52,6 +52,8 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
     private var inAuthor = false
     private var inImageOrTextInput = 0
     private var guidIsPermaLink = true
+    // Only an Atom title can say it's plain text; treat the rest as HTML.
+    private var titleIsText = false
 
     // Atom `type="xhtml"` content is inline XML; re-serialise it.
     private var xhtmlDepth = 0
@@ -67,6 +69,10 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
         if let url = URL(string: s, relativeTo: baseURL)?.absoluteURL { return url }
         let escaped = s.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? s
         return URL(string: escaped, relativeTo: baseURL)?.absoluteURL
+    }
+
+    private func title(_ s: String) -> String? {
+        nonEmpty(titleIsText ? s : HTMLText.plain(s))
     }
 
     private func nonEmpty(_ s: String) -> String? {
@@ -115,6 +121,10 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
             inImageOrTextInput += 1
         case ("author", NS.atom):
             inAuthor = true
+        case ("title", NS.atom):
+            titleIsText = ["text", "text/plain"].contains(attributes["type"] ?? "text")
+        case ("title", _):
+            titleIsText = false
         case ("guid", ""):
             guidIsPermaLink = attributes["isPermaLink"]?.lowercased() != "false"
         case ("link", NS.atom):
@@ -197,7 +207,7 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
             }
             item = nil
         case ("title", _) where ns != NS.media:
-            item?.title = nonEmpty(value)
+            item?.title = title(value)
         case ("link", ""), ("link", NS.rss1):
             item?.link = resolve(value) ?? item?.link
         case ("guid", ""), ("id", NS.atom):
@@ -226,7 +236,7 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
     private func endChannelElement(_ name: String, _ ns: String, _ value: String) {
         switch (name, ns) {
         case ("title", ""), ("title", NS.rss1), ("title", NS.atom):
-            if feed?.title == nil { feed?.title = nonEmpty(value) }
+            if feed?.title == nil { feed?.title = title(value) }
         case ("link", ""), ("link", NS.rss1):
             if feed?.siteURL == nil { feed?.siteURL = resolve(value) }
         case ("author", NS.atom):
