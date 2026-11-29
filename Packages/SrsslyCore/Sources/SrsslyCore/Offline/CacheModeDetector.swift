@@ -41,7 +41,7 @@ public enum CacheModeDetector {
         let html = item.contentHTML ?? item.summaryHTML ?? ""
         let images = HTMLResources.scan(html, baseURL: item.link).images
         if images.contains(where: { !isThumbnail($0.url) }) { return true }
-        if item.enclosures.contains(where: { $0.mimeType?.hasPrefix("image/") == true }) { return true }
+        if !item.imageEnclosures.isEmpty { return true }
         return HTMLResources.visibleTextLength(html) >= fullTextThreshold
     }
 

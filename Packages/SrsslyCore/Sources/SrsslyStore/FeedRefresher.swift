@@ -222,6 +222,7 @@ public actor FeedRefresher: ModelActor {
                 if article.title != title { article.title = title }
                 if article.summaryHTML != item.summaryHTML { article.summaryHTML = item.summaryHTML }
                 if article.contentHTML != item.contentHTML { article.contentHTML = item.contentHTML }
+                if article.imageEnclosures != item.imageEnclosures { article.imageEnclosures = item.imageEnclosures }
                 if let date = item.date, article.publishedAt != date { article.publishedAt = date }
             } else {
                 modelContext.insert(Article(
@@ -229,7 +230,8 @@ public actor FeedRefresher: ModelActor {
                     author: item.author,
                     // Undated items sort by when we first saw them.
                     publishedAt: min(item.date ?? now, now),
-                    summaryHTML: item.summaryHTML, contentHTML: item.contentHTML, fetchedAt: now
+                    summaryHTML: item.summaryHTML, contentHTML: item.contentHTML,
+                    imageEnclosures: item.imageEnclosures, fetchedAt: now
                 ))
                 inserted += 1
             }

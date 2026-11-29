@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+        <title>Explosm.net</title>
+        <link>https://explosm.net</link>
+        <description>Comics, animations and more!</description>
+        <lastBuildDate>Fri, 27 Nov 2026 12:51:42 GMT</lastBuildDate>
+        <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
+        <generator>Explosm.net</generator>
+        <language>en</language>
+        <copyright>Copyright 2026, Explosm.net</copyright>
+        <atom:link href="https://explosm.net/rss" rel="self" type="application/rss+xml"/>
+        <item>
+            <title><![CDATA[Comic for 2026.11.27 - Smell This]]></title>
+            <link>https://explosm.net/comics/smell-this</link>
+            <guid>https://explosm.net/comics/smell-this</guid>
+            <pubDate>Fri, 27 Nov 2026 12:51:42 GMT</pubDate>
+            <description><![CDATA[New Cyanide and Happiness Comic]]></description>
+            <category>Comics</category>
+            <enclosure length="0" type="image/png" url="https://static.explosm.net/2026/11/27125130/smell-this.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Comic for 2026.11.26 - Thanksgiving]]></title>
+            <link>https://explosm.net/comics/thanksgiving-2</link>
+            <guid>https://explosm.net/comics/thanksgiving-2</guid>
+            <pubDate>Thu, 26 Nov 2026 13:50:14 GMT</pubDate>
+            <description><![CDATA[New Cyanide and Happiness Comic]]></description>
+            <category>Comics</category>
+            <enclosure length="0" type="image/png" url="https://static.explosm.net/2026/11/26135005/thanksgivin.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Comic for 2026.11.23 - This Life 2]]></title>
+            <link>https://explosm.net/comics/this-life-2</link>
+            <guid>https://explosm.net/comics/this-life-2</guid>
+            <pubDate>Mon, 23 Nov 2026 12:10:46 GMT</pubDate>
+            <description><![CDATA[New Cyanide and Happiness Comic]]></description>
+            <category>Comics</category>
+            <enclosure length="0" type="image/png" url="https://static.explosm.net/2026/11/23141245/this-life.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Comic for 2026.11.22 - Shaving]]></title>
+            <link>https://explosm.net/comics/shaving</link>
+            <guid>https://explosm.net/comics/shaving</guid>
+            <pubDate>Sun, 22 Nov 2026 20:28:43 GMT</pubDate>
+            <description><![CDATA[New Cyanide and Happiness Comic]]></description>
+            <category>Comics</category>
+            <enclosure length="0" type="image/png" url="https://static.explosm.net/2026/11/22202836/shaving.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Comic for 2026.11.20 - New Years Resolution]]></title>
+            <link>https://explosm.net/comics/new-years-resolution</link>
+            <guid>https://explosm.net/comics/new-years-resolution</guid>
+            <pubDate>Fri, 20 Nov 2026 11:42:24 GMT</pubDate>
+            <description><![CDATA[New Cyanide and Happiness Comic]]></description>
+            <category>Comics</category>
+            <enclosure length="0" type="image/png" url="https://static.explosm.net/2026/11/20114214/new-years-resolution.png"/>
+        </item>
+    </channel>
+</rss>

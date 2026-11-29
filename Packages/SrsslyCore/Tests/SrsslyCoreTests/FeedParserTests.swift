@@ -229,3 +229,25 @@ import Testing
         #expect(!FeedDiscovery.looksLikeHTML(Data(#"<?xml version="1.0"?><rss>"#.utf8)))
     }
 }
+
+/// Cyanide & Happiness: the comic is only an enclosure; the item's text is
+/// one line. Saved from https://explosm.net/rss.xml on 2026-11-28.
+@Suite struct CyanideAndHappinessFeedTests {
+    @Test func comicIsAnImageEnclosure() throws {
+        let feed = try FeedParser.parse(try Fixture.data("explosm-rss.xml"))
+        let item = try #require(feed.items.first)
+        #expect(item.summaryHTML == "New Cyanide and Happiness Comic")
+        #expect(item.imageEnclosures == [URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!])
+        #expect(feed.items.allSatisfy { $0.imageEnclosures.count == 1 })
+        #expect(CacheModeDetector.detect(feed.items) == .feedContent, "the feed carries the comic")
+    }
+
+    @Test func onlyImageEnclosuresCount() {
+        let item = ParsedItem(enclosures: [
+            Enclosure(url: URL(string: "https://x/a.mp3")!, mimeType: "audio/mpeg"),
+            Enclosure(url: URL(string: "https://x/c.png")!, mimeType: "IMAGE/PNG"),
+            Enclosure(url: URL(string: "https://x/unknown")!),
+        ])
+        #expect(item.imageEnclosures == [URL(string: "https://x/c.png")!])
+    }
+}
