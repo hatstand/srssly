@@ -20,6 +20,7 @@ enum ArticleAlerts {
     /// Asks for alert permission, keeping the badge. If an earlier prompt
     /// was for the badge only, iOS may not ask again: then `isAllowed()`
     /// stays false and Settings links to the Settings app.
+    @MainActor
     static func requestAuthorization() async {
         #if DEBUG
         if SampleData.isRequested { return }
