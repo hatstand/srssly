@@ -20,6 +20,7 @@ enum AppBadge {
 
     /// Asks for badge permission. iOS prompts only the first time; after
     /// that this returns the earlier answer without showing anything.
+    @MainActor
     static func requestAuthorization() async {
         #if DEBUG
         // The prompt would sit over the UI tests' sample data.
