@@ -27,6 +27,7 @@ async fn main() -> ExitCode {
     };
     eprintln!("srssly-relay: {} on {}", config.origin, config.listen);
     let relay = srssly_relay::Relay::new(config, store);
+    tokio::spawn(sweep_hourly(relay.clone()));
     let app = srssly_relay::router(relay);
     let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let served = axum::serve(listener, app)
@@ -37,6 +38,19 @@ async fn main() -> ExitCode {
         Err(e) => {
             eprintln!("srssly-relay: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Expires mailboxes and compacts tombstones once an hour.
+async fn sweep_hourly(relay: std::sync::Arc<srssly_relay::Relay>) {
+    let mut hourly = tokio::time::interval(std::time::Duration::from_secs(3600));
+    loop {
+        hourly.tick().await;
+        let relay = relay.clone();
+        let swept = tokio::task::spawn_blocking(move || relay.store.sweep((relay.now)())).await;
+        if let Ok(Err(e)) = swept {
+            eprintln!("srssly-relay: sweep: {e}");
         }
     }
 }
