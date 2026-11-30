@@ -15,6 +15,26 @@ public struct RefreshSummary: Sendable, Equatable {
     public init() {}
 }
 
+/// How far a refresh has got, for showing while it runs.
+public struct RefreshProgress: Sendable, Equatable {
+    public struct Failure: Sendable, Equatable {
+        public var feed: String
+        public var error: String
+    }
+
+    /// Feeds this refresh fetches.
+    public var total = 0
+    /// Feeds fetched so far, failed ones included.
+    public var done = 0
+    public var newArticles = 0
+    /// Names of the feeds being fetched now, oldest first.
+    public var fetching: [String] = []
+    public var failures: [Failure] = []
+    public var isFinished = false
+
+    public init(total: Int = 0) { self.total = total }
+}
+
 /// Fetches due feeds in parallel and writes the results to the store.
 ///
 /// Runs on its own model context off the main actor. SwiftData merges the
@@ -28,6 +48,8 @@ public actor FeedRefresher: ModelActor {
     private let policy: RefreshPolicy
     private let maxConcurrentFetches: Int
     private var inFlight: Task<RefreshSummary, Never>?
+    private var progress: RefreshProgress?
+    private var observers: [UUID: AsyncStream<RefreshProgress>.Continuation] = [:]
     private let log = Logger(subsystem: "com.purplehatstands.srssly", category: "refresh")
 
     public init(
@@ -67,6 +89,26 @@ public actor FeedRefresher: ModelActor {
         return summary
     }
 
+    /// Progress of each refresh from now on, starting with the one running,
+    /// if any. Each refresh ends with an update where `isFinished` is set.
+    public func progressUpdates() -> AsyncStream<RefreshProgress> {
+        let (stream, continuation) = AsyncStream.makeStream(of: RefreshProgress.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        observers[id] = continuation
+        continuation.onTermination = { _ in Task { await self.removeObserver(id) } }
+        if let progress { continuation.yield(progress) }
+        return stream
+    }
+
+    private func removeObserver(_ id: UUID) { observers[id] = nil }
+
+    private func publish(_ update: (inout RefreshProgress) -> Void) {
+        guard var p = progress else { return }
+        update(&p)
+        progress = p.isFinished ? nil : p
+        for observer in observers.values { observer.yield(p) }
+    }
+
     private func run(force: Bool, now: Date) async -> RefreshSummary {
         var summary = RefreshSummary()
         let subscriptions: [Subscription]
@@ -83,6 +125,7 @@ public actor FeedRefresher: ModelActor {
         }
 
         var jobs: [(UUID, FetchRequest)] = []
+        var names: [UUID: String] = [:]
         for sub in subscriptions {
             guard let url = sub.feedURL else { continue }
             let state = states[sub.id]
@@ -90,26 +133,44 @@ public actor FeedRefresher: ModelActor {
                 lastAttempt: state?.lastAttemptAt, consecutiveFailures: state?.consecutiveFailures ?? 0,
                 latestItem: state?.latestItemAt, now: now
             ) { continue }
+            names[sub.id] = sub.title.isEmpty ? url.host() ?? url.absoluteString : sub.title
             jobs.append((sub.id, FetchRequest(
                 url: url, etag: state?.etag, lastModified: state?.lastModified, contentHash: state?.contentHash
             )))
         }
         guard !jobs.isEmpty else { return summary }
+        progress = RefreshProgress(total: jobs.count)
+        publish { _ in }
+        defer { publish { $0.isFinished = true } }
 
-        let results = await fetchAll(jobs)
         let byID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let cancelled = Task.isCancelled
-        for (id, result) in results {
-            guard let sub = byID[id] else { continue }
-            if cancelled, case .failure = result { continue }
+        // Applied as each feed arrives, so progress can count new articles.
+        await fetchAll(jobs, started: { id in
+            publish { $0.fetching.append(names[id] ?? "") }
+        }, finished: { id, result in
+            let name = names[id] ?? ""
+            defer {
+                let newArticles = summary.newArticles
+                publish {
+                    $0.done += 1
+                    if let i = $0.fetching.firstIndex(of: name) { $0.fetching.remove(at: i) }
+                    $0.newArticles = newArticles
+                }
+            }
+            summary.attempted += 1
+            guard let sub = byID[id] else { return }
+            // Cut off by cancellation, so not the feed's fault.
+            if Task.isCancelled, case .failure = result { return }
             let state = states[id] ?? {
                 let s = FeedFetchState(subscriptionID: id)
                 modelContext.insert(s)
                 return s
             }()
             apply(result, to: sub, state: state, now: now, summary: &summary)
-        }
-        summary.attempted = results.count
+            if case .failure(let error) = result {
+                publish { $0.failures.append(.init(feed: name, error: String(describing: error))) }
+            }
+        })
 
         do {
             try modelContext.save()
@@ -128,14 +189,18 @@ public actor FeedRefresher: ModelActor {
         url.scheme?.lowercased() == "http" && !(lastError?.hasPrefix("httpsFailed(") ?? false)
     }
 
-    private func fetchAll(_ jobs: [(UUID, FetchRequest)]) async -> [(UUID, Result<FetchResult, FetchError>)] {
+    private func fetchAll(
+        _ jobs: [(UUID, FetchRequest)],
+        started: (UUID) -> Void,
+        finished: (UUID, Result<FetchResult, FetchError>) -> Void
+    ) async {
         let fetcher = self.fetcher
         let limit = max(1, maxConcurrentFetches)
-        return await withTaskGroup(of: (UUID, Result<FetchResult, FetchError>).self) { group in
-            var results: [(UUID, Result<FetchResult, FetchError>)] = []
+        await withTaskGroup(of: (UUID, Result<FetchResult, FetchError>).self) { group in
             var pending = jobs[...]
             func addNext() {
                 guard !Task.isCancelled, let (id, request) = pending.popFirst() else { return }
+                started(id)
                 group.addTask {
                     do throws(FetchError) {
                         return (id, .success(try await fetcher.fetch(request)))
@@ -145,11 +210,10 @@ public actor FeedRefresher: ModelActor {
                 }
             }
             for _ in 0..<limit { addNext() }
-            while let result = await group.next() {
-                results.append(result)
+            while let (id, result) = await group.next() {
+                finished(id, result)
                 addNext()
             }
-            return results
         }
     }
 
