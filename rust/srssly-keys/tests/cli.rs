@@ -400,13 +400,17 @@ fn recovery_key_and_rotation() {
     ]);
 
     // The recovery key unlocks a new device.
-    let words = e.ok(&["recovery-key", "--device", "dev.json"])["words"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let recovery_key = [
+        "recovery-key",
+        "--account",
+        "acct.json",
+        "--device",
+        "dev.json",
+    ];
+    let words = e.ok(&recovery_key)["words"].as_str().unwrap().to_owned();
     assert_eq!(words.split(' ').count(), 24);
     std::fs::write(e.path("words.txt"), &words).unwrap();
-    e.ok(&[
+    let recover = [
         "recover",
         "--account",
         "acct.json",
@@ -414,7 +418,8 @@ fn recovery_key_and_rotation() {
         "words.txt",
         "--device-out",
         "recovered.json",
-    ]);
+    ];
+    assert_eq!(e.ok(&recover)["recovery_key"], true);
     e.ok(&[
         "verify",
         "--account",
@@ -447,14 +452,18 @@ fn recovery_key_and_rotation() {
         "recovered.json",
     ];
     assert_eq!(e.err(&stale), "wrong_root_secret");
-    let old_words = [
-        "recover",
+    // The same words still recover after the rotation, at the new epoch.
+    assert_eq!(e.ok(&recover)["epoch"], 1);
+    e.ok(&[
+        "verify",
         "--account",
         "acct.json",
-        "--words-file",
-        "words.txt",
-    ];
-    assert_eq!(e.err(&old_words), "wrong_root_secret");
+        "--device",
+        "recovered.json",
+    ]);
+    // A new recovery key replaces the old one.
+    e.ok(&recovery_key);
+    assert_eq!(e.err(&recover), "wrong_recovery_key");
     let bad_words = ["recover", "--account", "acct.json", "--words-file", "-"];
     let bad = e.run_with_stdin(&bad_words, "not words");
     assert_eq!(bad.json["error"], "invalid_recovery_key");

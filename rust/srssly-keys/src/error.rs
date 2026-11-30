@@ -24,6 +24,12 @@ pub enum Error {
     /// The recovery words are invalid.
     #[error("invalid recovery key: {0}")]
     InvalidRecoveryKey(String),
+    /// The account has no recovery key.
+    #[error("this account has no recovery key")]
+    NoRecoveryKey,
+    /// The recovery key is valid but not this account's current one.
+    #[error("this is not the account's recovery key")]
+    WrongRecoveryKey,
     /// A stored structure has an unsupported version.
     #[error("unsupported format version {0}")]
     UnsupportedVersion(u32),
@@ -58,6 +64,8 @@ impl Error {
             Error::LastPasskey => "last_passkey",
             Error::WrongRootSecret => "wrong_root_secret",
             Error::InvalidRecoveryKey(_) => "invalid_recovery_key",
+            Error::NoRecoveryKey => "no_recovery_key",
+            Error::WrongRecoveryKey => "wrong_recovery_key",
             Error::UnsupportedVersion(_) => "unsupported_version",
             Error::Authenticator(_) => "authenticator",
             Error::Tampered => "tampered",
