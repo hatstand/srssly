@@ -2,18 +2,21 @@
 //! sync records, and sees nothing else. The wire protocol is
 //! `docs/sync-protocol.md`.
 
+mod accounts;
 mod auth;
 mod config;
 mod error;
 pub mod store;
+#[cfg(test)]
+mod testing;
 
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::routing::get;
+use axum::routing::{get, post};
 
 pub use auth::Signed;
-pub use config::Config;
+pub use config::{Config, Registration};
 pub use error::ApiError;
 pub use store::Store;
 
@@ -51,6 +54,7 @@ fn random_bytes<const N: usize>() -> [u8; N] {
 pub fn router(relay: Arc<Relay>) -> Router {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
+        .route("/v1/accounts", post(accounts::create))
         .with_state(relay)
 }
 
@@ -67,6 +71,7 @@ mod tests {
             listen: "127.0.0.1:0".parse().unwrap(),
             origin: "https://relay.test".into(),
             database: ":memory:".into(),
+            registration: Registration::Open,
         };
         Relay::new(config, Store::open_in_memory().unwrap())
     }
