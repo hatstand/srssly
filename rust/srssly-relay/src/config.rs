@@ -12,6 +12,15 @@ pub struct Config {
     pub origin: String,
     /// `SRSSLY_DATABASE`, default `srssly-relay.db`.
     pub database: PathBuf,
+    /// `SRSSLY_REGISTRATION`: `open` or `closed` (the default).
+    pub registration: Registration,
+}
+
+/// Who may create an account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Registration {
+    Open,
+    Closed,
 }
 
 impl Config {
@@ -33,10 +42,16 @@ impl Config {
             ));
         }
         let database = var("SRSSLY_DATABASE").unwrap_or_else(|| "srssly-relay.db".into());
+        let registration = match var("SRSSLY_REGISTRATION").as_deref() {
+            Some("open") => Registration::Open,
+            Some("closed") | None => Registration::Closed,
+            Some(other) => return Err(format!("SRSSLY_REGISTRATION: unknown mode {other}")),
+        };
         Ok(Self {
             listen,
             origin,
             database: database.into(),
+            registration,
         })
     }
 }
@@ -56,6 +71,7 @@ mod tests {
         let config = parse(&[("SRSSLY_ORIGIN", "https://srssly.example")]).unwrap();
         assert_eq!(config.listen, "0.0.0.0:8080".parse().unwrap());
         assert_eq!(config.database, PathBuf::from("srssly-relay.db"));
+        assert_eq!(config.registration, Registration::Closed);
     }
 
     #[test]
@@ -68,5 +84,10 @@ mod tests {
             ("SRSSLY_LISTEN", "nope"),
         ];
         assert!(parse(&bad_listen).is_err());
+        let bad_mode = [
+            ("SRSSLY_ORIGIN", "https://srssly.example"),
+            ("SRSSLY_REGISTRATION", "sometimes"),
+        ];
+        assert!(parse(&bad_mode).is_err());
     }
 }
