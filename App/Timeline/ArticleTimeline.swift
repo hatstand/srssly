@@ -50,7 +50,7 @@ struct ArticleTimeline: View {
             sortBy: [SortDescriptor(\.publishedAt, order: .reverse)]
         )
         // Capped so the first frame never has to load the whole history.
-        d.fetchLimit = 500
+        d.fetchLimit = Article.timelineLimit
         _articles = Query(d)
     }
 
