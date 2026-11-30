@@ -2,7 +2,7 @@ import Foundation
 
 /// The text of the optional alert shown when a background refresh finds
 /// new articles. One alert sums up the whole refresh, however many feeds
-/// it touched. Strings are in this package's Localizable.xcstrings.
+/// it touched. Strings are in this package's Resources/en.lproj.
 public struct NewArticlesAlert: Equatable, Sendable {
     public var title: String
     public var body: String
