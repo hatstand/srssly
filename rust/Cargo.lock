@@ -1265,11 +1265,13 @@ name = "srssly-relay"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "getrandom",
  "http-body-util",
  "rusqlite",
  "serde",
  "serde_json",
+ "srssly-keys",
  "tempfile",
  "thiserror",
  "tokio",
