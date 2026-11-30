@@ -51,7 +51,10 @@ struct OfflinePreviewView: View {
         if OfflinePreview.needsPage(mode), page == nil, pageError == nil, let link = article.link {
             do throws(ResourceFetchError) {
                 // Asked for while looking at it, so on any network.
-                page = try await Self.fetcher.fetch(link, allowsCellular: true)
+                let rule = SiteRules.rule(article: link, feed: subscription.feedURL)
+                page = try await Self.fetcher.fetch(
+                    link, allowsCellular: true, acceptsErrorStatus: rule?.pagesHaveErrorStatus ?? false
+                )
             } catch {
                 // Switching modes mid-download cancels it; that's no error.
                 guard !Task.isCancelled else { return }
