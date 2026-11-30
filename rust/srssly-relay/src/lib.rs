@@ -4,12 +4,20 @@
 
 mod config;
 mod error;
+pub mod store;
 
 use axum::Router;
 use axum::routing::get;
 
 pub use config::Config;
 pub use error::ApiError;
+pub use store::Store;
+
+fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut out = [0u8; N];
+    getrandom::fill(&mut out).expect("system random number generator failed");
+    out
+}
 
 /// Every route the relay serves.
 pub fn router() -> Router {

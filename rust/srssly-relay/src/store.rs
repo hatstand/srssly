@@ -1,0 +1,131 @@
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
+use rusqlite::{Connection, OptionalExtension as _, params};
+
+/// Schema migrations, in order. Opening applies those past the database's
+/// `user_version`.
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+
+/// The relay's SQLite database: one connection, one writer.
+pub struct Store {
+    conn: Mutex<Connection>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
+    pub fn open_in_memory() -> rusqlite::Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let tx = conn.transaction()?;
+        let applied: u32 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        for migration in MIGRATIONS.iter().skip(applied as usize) {
+            tx.execute_batch(migration)?;
+        }
+        tx.pragma_update(None, "user_version", MIGRATIONS.len() as u32)?;
+        let generation: Option<Vec<u8>> = tx
+            .query_row("SELECT value FROM meta WHERE key = 'generation'", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if generation.is_none() {
+            new_generation(&tx)?;
+        }
+        tx.commit()?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// The connection. Calls block, so async code runs them in
+    /// `spawn_blocking`.
+    pub fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The store generation, which every cursor carries.
+    pub fn generation(&self) -> rusqlite::Result<[u8; 16]> {
+        self.conn()
+            .query_row("SELECT value FROM meta WHERE key = 'generation'", [], |r| {
+                r.get(0)
+            })
+    }
+
+    /// Makes a new generation, so every outstanding cursor gets
+    /// `reset_required`. Run after restoring a backup.
+    pub fn new_generation(&self) -> rusqlite::Result<[u8; 16]> {
+        new_generation(&self.conn())
+    }
+}
+
+fn new_generation(conn: &Connection) -> rusqlite::Result<[u8; 16]> {
+    let generation: [u8; 16] = crate::random_bytes();
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('generation', ?1)",
+        params![generation],
+    )?;
+    Ok(generation)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_keeps_schema_and_generation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("relay.db");
+        let first = Store::open(&path).unwrap().generation().unwrap();
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.generation().unwrap(), first);
+        let conn = store.conn();
+        let version: u32 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version as usize, MIGRATIONS.len());
+        let mode: String = conn
+            .pragma_query_value(None, "journal_mode", |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+    }
+
+    #[test]
+    fn a_new_generation_replaces_the_old() {
+        let store = Store::open_in_memory().unwrap();
+        let old = store.generation().unwrap();
+        let new = store.new_generation().unwrap();
+        assert_ne!(old, new);
+        assert_eq!(store.generation().unwrap(), new);
+    }
+
+    #[test]
+    fn deleting_an_account_deletes_its_rows() {
+        let store = Store::open_in_memory().unwrap();
+        let conn = store.conn();
+        conn.execute_batch(
+            "INSERT INTO accounts (account_id, keys, revision, known_epoch, created)
+                 VALUES (x'01', '{}', 1, '{}', 0);
+             INSERT INTO lookups VALUES (x'aa', x'01');
+             INSERT INTO records VALUES (x'01', x'bb', 1, x'', 0);
+             DELETE FROM accounts;",
+        )
+        .unwrap();
+        let rows: i64 = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM lookups) + (SELECT count(*) FROM records)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 0);
+    }
+}
