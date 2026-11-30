@@ -11,6 +11,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let _store = match srssly_relay::Store::open(&config.database) {
+        Ok(store) => store,
+        Err(e) => {
+            eprintln!("srssly-relay: {}: {e}", config.database.display());
+            return ExitCode::FAILURE;
+        }
+    };
     let listener = match tokio::net::TcpListener::bind(config.listen).await {
         Ok(listener) => listener,
         Err(e) => {
