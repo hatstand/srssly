@@ -7,6 +7,7 @@ import PackageDescription
 //  - SrsslyStore: SwiftData models and the persistent container.
 let package = Package(
     name: "SrsslyCore",
+    defaultLocalization: "en",
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "SrsslyCore", targets: ["SrsslyCore"]),
@@ -18,7 +19,7 @@ let package = Package(
         .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.14.3"),
     ],
     targets: [
-        .target(name: "SrsslyCore", dependencies: ["SwiftSoup"]),
+        .target(name: "SrsslyCore", dependencies: ["SwiftSoup"], resources: [.process("Resources")]),
         .target(name: "SrsslyStore", dependencies: ["SrsslyCore"]),
         .testTarget(name: "SrsslyCoreTests", dependencies: ["SrsslyCore", "SwiftSoup"], resources: [.copy("Fixtures")]),
         // Fixtures: real pages saved from sites, for regression tests.

@@ -64,6 +64,7 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         #expect(summary.attempted == 1)
         #expect(summary.updated == 1)
         #expect(summary.newArticles == 2)
+        #expect(summary.newArticlesByFeed == [sub.id: 2])
         #expect(try articles().map(\.title) == ["New", "Old"])
         let state = try #require(try fetchState())
         #expect(state.etag == "\"e\"")
@@ -213,7 +214,30 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         await fetcher.set(feedURL, .success(FetchResult(status: .notModified, etag: "\"e\"", contentHash: "h")))
         let summary = await refresher.refresh(force: true, now: now.addingTimeInterval(60))
         #expect(summary.unchanged == 1)
+        #expect(summary.newArticlesByFeed.isEmpty)
         #expect(try articles().count == 1)
+    }
+
+    @Test func countsNewArticlesPerFeed() async throws {
+        let otherURL = URL(string: "https://b.test/feed")!
+        let a = try addSubscription()
+        let b = try addSubscription(otherURL)
+        await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "A", published: now)]))
+        await fetcher.set(otherURL, updated([
+            ParsedItem(guid: "1", title: "B1", published: now),
+            ParsedItem(guid: "2", title: "B2", published: now),
+        ]))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+
+        let first = await refresher.refresh(now: now)
+        #expect(first.newArticlesByFeed == [a.id: 1, b.id: 2])
+
+        await fetcher.set(otherURL, updated([
+            ParsedItem(guid: "2", title: "B2", published: now),
+            ParsedItem(guid: "3", title: "B3", published: now),
+        ]))
+        let second = await refresher.refresh(force: true, now: now.addingTimeInterval(60))
+        #expect(second.newArticlesByFeed == [b.id: 1], "feeds with nothing new are left out")
     }
 }
 
