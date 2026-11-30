@@ -82,6 +82,12 @@ struct ReaderWebView: UIViewRepresentable {
                 await UIApplication.shared.open(url)
                 return (.cancel, preferences)
             }
+            // App Transport Security blocks plain http pages: ask for https.
+            if isLivePage, navigationAction.targetFrame?.isMainFrame == true,
+               navigationAction.request.url?.scheme?.lowercased() == "http" {
+                webView.load(navigationAction.request.upgradedToHTTPS)
+                return (.cancel, preferences)
+            }
             preferences.allowsContentJavaScript = isLivePage
             return (.allow, preferences)
         }

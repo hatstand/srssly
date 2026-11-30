@@ -77,6 +77,21 @@ import Testing
         #expect(try doc.select("a").attr("href") == "")
     }
 
+    @Test func plainHTTPResourcesAreUpgraded() throws {
+        func isUpgradeMeta(_ e: Element?) throws -> Bool {
+            try e?.tagName() == "meta" && e?.attr("http-equiv") == "Content-Security-Policy"
+                && e?.attr("content") == "upgrade-insecure-requests"
+        }
+        let feed = try parse(ReaderDocument.feedContent(.init(title: "T", byline: "", link: link, html: "<p>x</p>"), cached: noCache))
+        #expect(try isUpgradeMeta(feed.head()?.child(1)))
+        let page = try parse(ReaderDocument.savedPage(
+            #"<html><head><link rel="stylesheet" href="http://comic.test/a.css"></head><body></body></html>"#,
+            pageURL: link, cached: noCache
+        ))
+        // First, so it covers the stylesheet after it.
+        #expect(try isUpgradeMeta(page.head()?.child(0)))
+    }
+
     @Test func savedPagesAreKeptToTheScreenWidth() throws {
         let html = #"<html><head><link rel="stylesheet" href="/site.css"></head><body><img src="/hero.png" width="4608"></body></html>"#
         let doc = try parse(ReaderDocument.savedPage(html, pageURL: link, cached: noCache))

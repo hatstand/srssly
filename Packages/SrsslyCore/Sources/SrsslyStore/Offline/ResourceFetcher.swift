@@ -59,12 +59,15 @@ public struct HTTPResourceFetcher: ResourceFetching {
         self.anyNetwork = anyNetwork
     }
 
+    /// Plain http URLs, and redirects to them, are fetched over https:
+    /// App Transport Security blocks http. Callers keep the original URL as
+    /// the cache key, so the reader finds the file either way.
     public func fetch(_ url: URL, allowsCellular: Bool) async throws(ResourceFetchError) -> FetchedResource {
         let session = allowsCellular ? anyNetwork : wifiOnly
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(from: url)
+            (data, response) = try await session.data(from: url.upgradedToHTTPS, delegate: HTTPSRedirects.shared)
         } catch let error as URLError {
             if error.networkUnavailableReason != nil || error.code == .notConnectedToInternet || error.code == .dataNotAllowed {
                 throw .networkUnavailable
@@ -78,5 +81,17 @@ public struct HTTPResourceFetcher: ResourceFetching {
         }
         guard data.count <= Self.maxBytes else { throw .tooLarge }
         return FetchedResource(data: data, mimeType: response.mimeType, finalURL: response.url ?? url)
+    }
+}
+
+/// Follows redirects to plain http over https instead.
+final class HTTPSRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = HTTPSRedirects()
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        request.upgradedToHTTPS
     }
 }

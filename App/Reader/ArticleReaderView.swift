@@ -120,7 +120,7 @@ struct ArticleReaderView: View {
     /// take a moment.
     private func makeContent() async -> ReaderWebView.Content {
         let link = article.link
-        if showingWebPage, let link { return .url(link) }
+        if showingWebPage, let link { return .url(link.upgradedToHTTPS) }
 
         let cache = offlineCacher?.cache
         let savedPage = article.offlinePageFile.flatMap { cache?.page(named: $0) }
