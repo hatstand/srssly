@@ -14,6 +14,25 @@ pub struct Config {
     pub database: PathBuf,
     /// `SRSSLY_REGISTRATION`: `open` or `closed` (the default).
     pub registration: Registration,
+    pub quota: Quota,
+}
+
+/// What one account may store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quota {
+    /// Records, tombstones included until they're compacted.
+    pub records: i64,
+    /// Record body bytes.
+    pub bytes: i64,
+}
+
+impl Default for Quota {
+    fn default() -> Self {
+        Self {
+            records: 50_000,
+            bytes: 64 << 20,
+        }
+    }
 }
 
 /// Who may create an account.
@@ -52,6 +71,7 @@ impl Config {
             origin,
             database: database.into(),
             registration,
+            quota: Quota::default(),
         })
     }
 }
