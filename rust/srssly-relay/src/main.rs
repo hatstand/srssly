@@ -18,6 +18,25 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        // After restoring a backup: cursors from before it must reset.
+        Some("new-generation") => {
+            return match store.new_generation() {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("srssly-relay: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(other) => {
+            eprintln!(
+                "srssly-relay: unknown command {other}; usage: srssly-relay [new-generation]"
+            );
+            return ExitCode::FAILURE;
+        }
+    }
     let listener = match tokio::net::TcpListener::bind(config.listen).await {
         Ok(listener) => listener,
         Err(e) => {
