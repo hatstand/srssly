@@ -14,12 +14,17 @@ struct ReaderRoute: Hashable {
 
 /// Reads the articles of a list one at a time, swiping left for the next
 /// (older) one and right for the previous. Each article is marked read as
-/// it comes on screen.
+/// it comes on screen. Swiping past the last one goes back to the list.
 struct ArticlePager: View {
+    /// The page after the last article; landing on it closes the reader.
+    /// Not an article key, which are all URL-derived.
+    private static let endPage = "srssly:end"
+
     let route: ReaderRoute
     let subscriptions: [Subscription]
 
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @State private var current: String?
     @State private var articles: [String: Article] = [:]
     @State private var showingWebPage = false
@@ -41,9 +46,11 @@ struct ArticlePager: View {
         ScrollView(.horizontal) {
             // Lazy, so only the pages near the current one exist.
             LazyHStack(spacing: 0) {
-                ForEach(keys, id: \.self) { key in
+                ForEach(keys + [Self.endPage], id: \.self) { key in
                     Group {
-                        if let page = articles[key] {
+                        if key == Self.endPage {
+                            CaughtUpView()
+                        } else if let page = articles[key] {
                             ArticleReaderView(
                                 article: page,
                                 subscription: subscription(for: page),
@@ -81,6 +88,7 @@ struct ArticlePager: View {
             if articles.isEmpty { articles = fetchArticles() }
         }
         .onChange(of: current, initial: true) { _, key in
+            if key == Self.endPage { return dismiss() }
             // The next article opens as a reader, not the last one's web page.
             showingWebPage = false
             // Reading an article marks it read. Synced to other devices.
@@ -99,6 +107,14 @@ struct ArticlePager: View {
     }
 }
 
+/// What the list shows once everything in it is read; also the reader's
+/// last page, so swiping past the last article lands somewhere familiar.
+struct CaughtUpView: View {
+    var body: some View {
+        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("No unread articles."))
+    }
+}
+
 /// Reads one article: the saved article or page when there is one, else the feed's
 /// content (with its image enclosures, hover text and any extra images from site rules), all from
 /// the offline cache where possible. A teaser whose page isn't saved yet
@@ -113,7 +129,15 @@ struct ArticleReaderView: View {
 
     var body: some View {
         ReaderWebView(content: content ?? .html("", base: nil), cache: offlineCacher?.cache)
-            .task(id: showingWebPage) { content = await makeContent() }
+            // Rebuilt once caching finishes, which may bring page extras.
+            .task(id: ContentKey(showingWebPage: showingWebPage, cachedAt: article.offlineCachedAt)) {
+                content = await makeContent()
+            }
+    }
+
+    private struct ContentKey: Hashable {
+        var showingWebPage: Bool
+        var cachedAt: Date?
     }
 
     /// Builds the reader HTML off the main actor; parsing a big page can

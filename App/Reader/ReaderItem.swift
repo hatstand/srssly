@@ -17,7 +17,8 @@ extension ReaderDocument.Item {
             // The feed's image enclosures (the comic, on Cyanide & Happiness)
             // come first, then images a site rule found on the page.
             extraImages: enclosures.map { ImageReference(url: $0) } + article.extraImages,
-            showsImageTitles: rule?.showsImageTitles ?? false
+            showsImageTitles: rule?.showsImageTitles ?? false,
+            hidesExtraImages: rule?.hidesExtraImages ?? false
         )
     }
 }

@@ -102,6 +102,8 @@ public actor OfflineCacher: ModelActor {
         var imageEnclosures: [URL] = []
         /// Page images to fetch beyond the feed's, from a site rule.
         var pageImageSelectors: [String] = []
+        /// The site sends real pages with an error status; see `SiteRule`.
+        var pageHasErrorStatus = false
     }
 
     struct JobResult: Sendable {
@@ -186,7 +188,8 @@ public actor OfflineCacher: ModelActor {
                 link: article.link,
                 feedHTML: article.contentHTML ?? article.summaryHTML,
                 imageEnclosures: article.imageEnclosures,
-                pageImageSelectors: rule?.pageImageSelectors ?? []
+                pageImageSelectors: rule?.pageImageSelectors ?? [],
+                pageHasErrorStatus: rule?.pagesHaveErrorStatus ?? false
             )
         }
     }
@@ -202,7 +205,7 @@ public actor OfflineCacher: ModelActor {
         let needsPage = job.mode == .fullPage || job.mode == .extractedArticle || !job.pageImageSelectors.isEmpty
         if needsPage, let link = job.link {
             do throws(ResourceFetchError) {
-                let page = try await fetcher.fetch(link, allowsCellular: allowsCellular)
+                let page = try await fetcher.fetch(link, allowsCellular: allowsCellular, acceptsErrorStatus: job.pageHasErrorStatus)
                 let html = String(decoding: page.data, as: UTF8.self)
                 var saveWholePage = job.mode == .fullPage
                 if job.mode == .extractedArticle {
@@ -226,6 +229,11 @@ public actor OfflineCacher: ModelActor {
                     urls += resources.stylesheets + resources.images.map(\.url)
                 }
                 result.extraImages = SiteRules.pageImages(html, pageURL: page.finalURL, selectors: job.pageImageSelectors)
+                if job.pageHasErrorStatus, result.extraImages.isEmpty {
+                    // Not the page we expected (a real outage, say): retry later.
+                    result.error = "No images matching the site rule on \(page.finalURL.absoluteString)"
+                    return result
+                }
                 urls += result.extraImages.map(\.url)
             } catch .networkUnavailable {
                 result.networkUnavailable = true

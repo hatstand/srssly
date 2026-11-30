@@ -58,6 +58,66 @@ final class LaunchTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    /// The list hides read articles, but one just read in the reader stays
+    /// put on coming back, until the list is told to hide it.
+    @MainActor
+    func testReadArticleStaysUntilHidden() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SrsslySampleData", "-timelineFilter", "unread"]
+        app.launch()
+
+        let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+        let title = firstRow.label
+        // Found by label: cells are reused, so the first row in the
+        // hierarchy isn't always the top one on screen.
+        let sameArticle = app.descendants(matching: .any).matching(identifier: "article-row")
+            .matching(NSPredicate(format: "label == %@", title)).firstMatch
+        // Opening it marks it read. (Swipe actions are avoided here: a fast
+        // swipe can fire the action without showing its button.)
+        sameArticle.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
+
+        app.buttons["Filter"].firstMatch.tap()
+        app.buttons["Hide Read"].firstMatch.tap()
+        XCTAssertTrue(sameArticle.waitForNonExistence(timeout: 5), "Hide Read should remove it")
+    }
+
+    /// Swiping past the last article closes the reader, back to the list.
+    @MainActor
+    func testSwipingPastTheLastArticleReturnsToTheList() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SrsslySampleData"]
+        app.launch()
+
+        // Star one article and show only starred ones, so it's the last.
+        let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+        firstRow.swipeLeft()
+        app.buttons["Star"].firstMatch.tap()
+        app.buttons["Filter"].firstMatch.tap()
+        app.buttons["Starred"].firstMatch.tap()
+
+        let starred = app.descendants(matching: .any)["article-row"].firstMatch
+        XCTAssertTrue(starred.waitForExistence(timeout: 5))
+        starred.tap()
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+
+        pager.swipeLeft()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: pager)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(starred.waitForExistence(timeout: 5))
+
+        // The filter is remembered across launches; put back the default
+        // (Unread) for the other tests.
+        app.buttons["Filter"].firstMatch.tap()
+        app.buttons["Unread"].firstMatch.tap()
+    }
+
     /// Tapping a feed in Subscriptions opens its page, and back returns to
     /// the list (it used to push the list again first).
     @MainActor

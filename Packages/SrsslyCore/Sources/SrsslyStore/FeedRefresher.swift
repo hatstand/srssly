@@ -9,6 +9,8 @@ public struct RefreshSummary: Sendable, Equatable {
     public var unchanged = 0
     public var failed = 0
     public var newArticles = 0
+    /// New articles per subscription ID, leaving out feeds with none.
+    public var newArticlesByFeed: [UUID: Int] = [:]
 
     public init() {}
 }
@@ -186,7 +188,9 @@ public actor FeedRefresher: ModelActor {
                     sub.siteURLString = site.absoluteString
                     sub.modifiedAt = now
                 }
-                summary.newArticles += upsert(feed.items, for: sub.id, state: state, now: now)
+                let inserted = upsert(feed.items, for: sub.id, state: state, now: now)
+                summary.newArticles += inserted
+                if inserted > 0 { summary.newArticlesByFeed[sub.id, default: 0] += inserted }
                 if !feed.items.isEmpty {
                     let detected = CacheModeDetector.detect(feed.items).rawValue
                     if state.detectedCacheModeRaw != detected { state.detectedCacheModeRaw = detected }
