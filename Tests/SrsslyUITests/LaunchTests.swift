@@ -142,6 +142,31 @@ final class LaunchTests: XCTestCase {
         XCTAssertFalse(feedPage.exists)
     }
 
+    /// Tapping the feed's name in the reader opens that feed's articles,
+    /// and back returns to the article.
+    @MainActor
+    func testReaderFeedNameOpensItsArticles() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SrsslySampleData"]
+        app.launch()
+
+        let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+        firstRow.tap()
+        let feedName = app.buttons["reader-feed-title"].firstMatch
+        XCTAssertTrue(feedName.waitForExistence(timeout: 5), app.debugDescription)
+        let title = feedName.label
+        feedName.tap()
+
+        let feedList = app.navigationBars[title]
+        XCTAssertTrue(feedList.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["reader-pager"].firstMatch.exists)
+
+        feedList.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// Records launch time. Set a baseline in Xcode (Report navigator) to make
     /// this fail on regressions; on CI it just records.
     @MainActor

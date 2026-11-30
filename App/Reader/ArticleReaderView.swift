@@ -74,6 +74,22 @@ struct ArticlePager: View {
         .navigationTitle(article.flatMap { subscription(for: $0)?.title } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // The feed's name opens its list of articles. Pushed by value,
+            // like the reader itself, so it lands on top.
+            if let feed = article.flatMap({ subscription(for: $0) }) {
+                ToolbarItem(placement: .principal) {
+                    NavigationLink(value: AppRoute.articles(feed)) {
+                        HStack(spacing: 4) {
+                            Text(feed.title).font(.headline).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(feed.title)
+                    .accessibilityIdentifier("reader-feed-title")
+                    .accessibilityHint("Shows this feed's articles")
+                }
+            }
             if let link = article?.link {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button(
