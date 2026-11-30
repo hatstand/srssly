@@ -14,12 +14,17 @@ struct ReaderRoute: Hashable {
 
 /// Reads the articles of a list one at a time, swiping left for the next
 /// (older) one and right for the previous. Each article is marked read as
-/// it comes on screen.
+/// it comes on screen. Swiping past the last one goes back to the list.
 struct ArticlePager: View {
+    /// The page after the last article; landing on it closes the reader.
+    /// Not an article key, which are all URL-derived.
+    private static let endPage = "srssly:end"
+
     let route: ReaderRoute
     let subscriptions: [Subscription]
 
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @State private var current: String?
     @State private var articles: [String: Article] = [:]
     @State private var showingWebPage = false
@@ -41,9 +46,11 @@ struct ArticlePager: View {
         ScrollView(.horizontal) {
             // Lazy, so only the pages near the current one exist.
             LazyHStack(spacing: 0) {
-                ForEach(keys, id: \.self) { key in
+                ForEach(keys + [Self.endPage], id: \.self) { key in
                     Group {
-                        if let page = articles[key] {
+                        if key == Self.endPage {
+                            CaughtUpView()
+                        } else if let page = articles[key] {
                             ArticleReaderView(
                                 article: page,
                                 subscription: subscription(for: page),
@@ -81,6 +88,7 @@ struct ArticlePager: View {
             if articles.isEmpty { articles = fetchArticles() }
         }
         .onChange(of: current, initial: true) { _, key in
+            if key == Self.endPage { return dismiss() }
             // The next article opens as a reader, not the last one's web page.
             showingWebPage = false
             // Reading an article marks it read. Synced to other devices.
@@ -96,6 +104,14 @@ struct ArticlePager: View {
         let keys = route.keys
         let found = (try? context.fetch(FetchDescriptor<Article>(predicate: #Predicate { keys.contains($0.key) }))) ?? []
         return Dictionary(found.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+}
+
+/// What the list shows once everything in it is read; also the reader's
+/// last page, so swiping past the last article lands somewhere familiar.
+struct CaughtUpView: View {
+    var body: some View {
+        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("No unread articles."))
     }
 }
 
