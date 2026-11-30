@@ -9,6 +9,9 @@ import SwiftSoup
 ///
 /// The reader runs with JavaScript off; scripts and inline event handlers
 /// are removed anyway so nothing depends on them.
+///
+/// Images and stylesheets still on plain http are asked for over https
+/// (`upgrade-insecure-requests`), since App Transport Security blocks http.
 public enum ReaderDocument {
     public static let resourceScheme = "srssly-cache"
 
@@ -53,6 +56,14 @@ public enum ReaderDocument {
         }
     }
 
+    /// The image enclosures worth showing with an item: all of them when the
+    /// item's HTML has no images (Cyanide & Happiness, whose comic is only
+    /// an enclosure), else none, as they'd repeat a post's own pictures.
+    public static func enclosuresToShow(_ enclosures: [URL], feedHTML: String?, base: URL?) -> [URL] {
+        guard !enclosures.isEmpty, HTMLResources.scan(feedHTML ?? "", baseURL: base).images.isEmpty else { return [] }
+        return enclosures
+    }
+
     /// Returns the cached file name for a remote URL, or nil if not cached.
     public typealias CacheLookup = (URL) -> String?
 
@@ -60,6 +71,7 @@ public enum ReaderDocument {
     public static func feedContent(_ item: Item, cached: CacheLookup) -> String {
         let template = """
         <!doctype html><html><head><meta charset="utf-8">
+        \(upgradeInsecureRequests)
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>\(css)</style></head><body>
         <header><h1 class="srssly-title"></h1><p class="srssly-byline"></p></header>
@@ -139,6 +151,7 @@ public enum ReaderDocument {
                     try link.attr("href", cacheURL(fileName: name).absoluteString)
                 }
             }
+            try doc.head()?.prepend(upgradeInsecureRequests)
             if try doc.select("meta[name=viewport]").isEmpty() {
                 try doc.head()?.appendElement("meta").attr("name", "viewport").attr("content", "width=device-width, initial-scale=1")
             }
@@ -153,6 +166,9 @@ public enum ReaderDocument {
     }
 
     // MARK: - Helpers
+
+    static let upgradeInsecureRequests =
+        #"<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">"#
 
     /// Points an image at its cached copy (or its resolved web URL), and
     /// drops lazy-loading and srcset attributes so that's what displays.

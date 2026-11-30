@@ -52,6 +52,12 @@ public struct ParsedItem: Sendable, Equatable {
 
     /// The best date to sort by.
     public var date: Date? { published ?? updated }
+
+    /// Enclosures that are images: on some comics (Cyanide & Happiness)
+    /// the comic itself, with only a line of text in the item.
+    public var imageEnclosures: [URL] {
+        enclosures.filter { $0.mimeType?.lowercased().hasPrefix("image/") == true }.map(\.url)
+    }
 }
 
 public struct Enclosure: Sendable, Equatable {

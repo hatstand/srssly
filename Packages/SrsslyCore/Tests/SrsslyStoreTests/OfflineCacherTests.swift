@@ -99,6 +99,25 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(cache.hasResource(URL(string: "https://comic.test/c/1.png")!))
     }
 
+    /// Regression: Cyanide & Happiness's comic is only an enclosure.
+    @Test func cyanideAndHappinessComicIsCachedFromItsEnclosure() async throws {
+        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        let item = try #require(feed.items.first)
+        let comic = try #require(item.imageEnclosures.first)
+        let sub = try subscription("https://explosm.net/rss.xml", detected: CacheModeDetector.detect(feed.items))
+        let a = try article(sub, "1", link: item.link?.absoluteString, html: item.summaryHTML)
+        a.imageEnclosures = item.imageEnclosures
+        try container.mainContext.save()
+        await fetcher.set(comic.absoluteString, bytes: 100)
+
+        let summary = await makeCacher().run(allowsCellular: false, now: now)
+
+        #expect(summary.cached == 1)
+        #expect(await fetcher.requested() == [comic], "only the comic, not the page")
+        #expect(try stored(a.key).offlineResources == [OfflineFileName.resource(comic)])
+        #expect(cache.hasResource(comic))
+    }
+
     @Test func fullPageSavesThePageAndItsImages() async throws {
         let sub = try subscription("https://news.test/rss", mode: .fullPage)
         let a = try article(sub, "1", link: "https://news.test/story", html: "Teaser")
@@ -139,6 +158,23 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(fragment.contains("The story goes on"))
         #expect(!fragment.contains("Home"))
         #expect(saved.offlineResources == [OfflineFileName.resource(URL(string: "https://news.test/figure.jpg")!)])
+    }
+
+    @Test func picturePostsKeepTheComicNotTheNewsBesideIt() async throws {
+        let sub = try subscription("https://comic.test/rss", detected: .extractedArticle)
+        let a = try article(sub, "1", link: "https://comic.test/strip", html: "New Comic: Strip")
+        let paragraph = "<p>" + String(repeating: "The story goes on, and on, and on. ", count: 8) + "</p>"
+        await fetcher.set("https://comic.test/strip", html: """
+            <html><body><div id="comic"><img src="/p1.png"><img src="/p2.png"></div>
+            <div class="post-content">\(paragraph)\(paragraph)</div></body></html>
+            """)
+
+        await makeCacher().run(allowsCellular: false, now: now)
+
+        let page = try #require(try stored(a.key).offlinePageFile.flatMap { cache.page(named: $0) })
+        let fragment = try #require(ArticleExtractor.fragment(fromSavedPage: String(decoding: page, as: UTF8.self)))
+        #expect(fragment.contains("p2.png"))
+        #expect(!fragment.contains("The story goes on"))
     }
 
     @Test func pagesWithoutAnArticleAreSavedWhole() async throws {
@@ -220,11 +256,10 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(try stored(a.key).offlineError?.contains("500") == true)
     }
 
-    @Test func siteRuleForcesFullPage() async throws {
-        let sub = try subscription("https://theoatmeal.com/feed/rss", detected: .feedContent)
-        let a = try article(sub, "1", link: "https://theoatmeal.com/comics/x", html: #"<img src="https://theoatmeal.com/thumb.png">"#)
-        await fetcher.set("https://theoatmeal.com/comics/x", html: "<p>The whole comic</p>")
-        await fetcher.set("https://theoatmeal.com/thumb.png", bytes: 5)
+    @Test func siteRuleOverridesDetection() async throws {
+        let sub = try subscription("https://www.penny-arcade.com/feed", detected: .feedContent)
+        let a = try article(sub, "1", link: "https://www.penny-arcade.com/comic/x", html: "New Comic: X")
+        await fetcher.set("https://www.penny-arcade.com/comic/x", html: "<p>The whole comic</p>")
 
         await makeCacher().run(allowsCellular: false, now: now)
 

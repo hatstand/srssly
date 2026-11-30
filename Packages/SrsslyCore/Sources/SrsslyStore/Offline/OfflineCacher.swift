@@ -98,6 +98,8 @@ public actor OfflineCacher: ModelActor {
         var mode: CacheMode
         var link: URL?
         var feedHTML: String?
+        /// The item's image enclosures (e.g. a Cyanide & Happiness comic).
+        var imageEnclosures: [URL] = []
         /// Page images to fetch beyond the feed's, from a site rule.
         var pageImageSelectors: [String] = []
         /// The site sends real pages with an error status; see `SiteRule`.
@@ -185,6 +187,7 @@ public actor OfflineCacher: ModelActor {
                 mode: CacheModeDetector.effectiveMode(sub.mode, siteRule: rule?.cacheMode, detected: detectedMode),
                 link: article.link,
                 feedHTML: article.contentHTML ?? article.summaryHTML,
+                imageEnclosures: article.imageEnclosures,
                 pageImageSelectors: rule?.pageImageSelectors ?? [],
                 pageHasErrorStatus: rule?.pagesHaveErrorStatus ?? false
             )
@@ -206,7 +209,8 @@ public actor OfflineCacher: ModelActor {
                 let html = String(decoding: page.data, as: UTF8.self)
                 var saveWholePage = job.mode == .fullPage
                 if job.mode == .extractedArticle {
-                    if let article = ArticleExtractor.extract(html, pageURL: page.finalURL) {
+                    let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: job.feedHTML)
+                    if let article = ArticleExtractor.extract(html, pageURL: page.finalURL, picturesFirst: picturesFirst) {
                         let data = ArticleExtractor.savedPage(article)
                         result.pageFile = try? cache.storePage(data, articleKey: job.key)
                         result.bytes += data.count
@@ -242,6 +246,7 @@ public actor OfflineCacher: ModelActor {
         if let html = job.feedHTML {
             urls += HTMLResources.scan(html, baseURL: job.link).downloadURLs
         }
+        urls += ReaderDocument.enclosuresToShow(job.imageEnclosures, feedHTML: job.feedHTML, base: job.link)
 
         var seen = Set<URL>()
         for url in urls where seen.insert(url).inserted {

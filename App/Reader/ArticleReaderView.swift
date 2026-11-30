@@ -14,12 +14,17 @@ struct ReaderRoute: Hashable {
 
 /// Reads the articles of a list one at a time, swiping left for the next
 /// (older) one and right for the previous. Each article is marked read as
-/// it comes on screen.
+/// it comes on screen. Swiping past the last one goes back to the list.
 struct ArticlePager: View {
+    /// The page after the last article; landing on it closes the reader.
+    /// Not an article key, which are all URL-derived.
+    private static let endPage = "srssly:end"
+
     let route: ReaderRoute
     let subscriptions: [Subscription]
 
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @State private var current: String?
     @State private var articles: [String: Article] = [:]
     @State private var showingWebPage = false
@@ -41,9 +46,11 @@ struct ArticlePager: View {
         ScrollView(.horizontal) {
             // Lazy, so only the pages near the current one exist.
             LazyHStack(spacing: 0) {
-                ForEach(keys, id: \.self) { key in
+                ForEach(keys + [Self.endPage], id: \.self) { key in
                     Group {
-                        if let page = articles[key] {
+                        if key == Self.endPage {
+                            CaughtUpView()
+                        } else if let page = articles[key] {
                             ArticleReaderView(
                                 article: page,
                                 subscription: subscription(for: page),
@@ -81,6 +88,7 @@ struct ArticlePager: View {
             if articles.isEmpty { articles = fetchArticles() }
         }
         .onChange(of: current, initial: true) { _, key in
+            if key == Self.endPage { return dismiss() }
             // The next article opens as a reader, not the last one's web page.
             showingWebPage = false
             // Reading an article marks it read. Synced to other devices.
@@ -99,9 +107,18 @@ struct ArticlePager: View {
     }
 }
 
+/// What the list shows once everything in it is read; also the reader's
+/// last page, so swiping past the last article lands somewhere familiar.
+struct CaughtUpView: View {
+    var body: some View {
+        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("No unread articles."))
+    }
+}
+
 /// Reads one article: the saved article or page when there is one, else the feed's
-/// content (with hover text and any extra images from site rules), all from
-/// the offline cache where possible. `showingWebPage` shows the live site.
+/// content (with its image enclosures, hover text and any extra images from site rules), all from
+/// the offline cache where possible. A teaser whose page isn't saved yet
+/// shows the live page instead. `showingWebPage` shows the live site.
 struct ArticleReaderView: View {
     let article: Article
     let subscription: Subscription?
@@ -127,19 +144,27 @@ struct ArticleReaderView: View {
     /// take a moment.
     private func makeContent() async -> ReaderWebView.Content {
         let link = article.link
-        if showingWebPage, let link { return .url(link) }
+        if showingWebPage, let link { return .url(link.upgradedToHTTPS) }
 
         let cache = offlineCacher?.cache
         let savedPage = article.offlinePageFile.flatMap { cache?.page(named: $0) }
         let rule = SiteRules.rule(article: link, feed: subscription?.feedURL)
         let byline = [subscription?.title, article.publishedAt.formatted(date: .abbreviated, time: .shortened)]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let html = article.contentHTML ?? article.summaryHTML
+        let enclosures = ReaderDocument.enclosuresToShow(article.imageEnclosures, feedHTML: html, base: link)
         let item = ReaderDocument.Item(
             title: article.title, byline: byline, link: link,
-            html: article.contentHTML ?? article.summaryHTML,
-            extraImages: article.extraImages, showsImageTitles: rule?.showsImageTitles ?? false,
+            html: html,
+            // The feed's image enclosures (the comic, on Cyanide & Happiness)
+            // come first, then images a site rule found on the page.
+            extraImages: enclosures.map { ImageReference(url: $0) } + article.extraImages,
+            showsImageTitles: rule?.showsImageTitles ?? false,
             hidesExtraImages: rule?.hidesExtraImages ?? false
         )
+        let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
+        let wantsPage = subscription?.cacheMode != .feedContent && enclosures.isEmpty
+            && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
         let extracts = CacheModeDetector.effectiveMode(
             subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle
         ) != .fullPage
@@ -154,7 +179,7 @@ struct ArticleReaderView: View {
                 // extraction existed (or for a feed not set to Full Page)
                 // that can be extracted now, reads in the reader's style.
                 let article = ArticleExtractor.fragment(fromSavedPage: page)
-                    ?? (extracts ? ArticleExtractor.extract(page, pageURL: link)?.html : nil)
+                    ?? (extracts ? ArticleExtractor.extract(page, pageURL: link, picturesFirst: picturesFirst)?.html : nil)
                 if let article {
                     var extracted = item
                     extracted.html = article
@@ -162,7 +187,12 @@ struct ArticleReaderView: View {
                 }
                 return .html(ReaderDocument.savedPage(page, pageURL: link, cached: lookup), base: link)
             }
-            return .html(ReaderDocument.feedContent(item, cached: lookup), base: link)
+            let feedContent = ReaderDocument.feedContent(item, cached: lookup)
+            // A teaser (a line of text, or a thumbnail of the comic) isn't
+            // the article: until the page is saved, show it live, with the
+            // teaser if it can't load (offline).
+            if wantsPage, let link { return .url(link, fallbackHTML: feedContent) }
+            return .html(feedContent, base: link)
         }.value
     }
 }

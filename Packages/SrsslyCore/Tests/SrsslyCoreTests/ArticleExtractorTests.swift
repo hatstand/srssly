@@ -92,6 +92,60 @@ import Testing
         #expect(ArticleExtractor.extract("", pageURL: pageURL) == nil)
     }
 
+    /// A comic page like Penny Arcade's: the panels, an avatar, a news post
+    /// beside the comic, and an older comic in the sidebar.
+    private var comicPage: String {
+        """
+        <html><head><meta property="og:title" content="Victor Von Dumb"></head><body>
+        <div id="logo"><img src="/img/site-logo.png"></div>
+        <article class="content"><div class="comic-area"><a id="comic-panels">
+          <div class="comic-panel"><img src="/comics/p1.jpg" srcset="/comics/p1.jpg 540w, /comics/p1@2x.jpg 1080w" title="Hover"></div>
+          <div class="comic-panel"><img src="/comics/p2.jpg"></div>
+          <div class="comic-panel"><img src="/comics/p3.jpg"></div>
+        </a></div></article>
+        <div id="news"><article class="content"><div class="avatar"><img src="/img/tycho.jpg" width="100"></div>
+          \(paragraph)\(paragraph)
+        </article></div>
+        <div id="sidebar"><a class="related-comic"><img src="/comics/old.jpg"></a></div>
+        </body></html>
+        """
+    }
+
+    @Test func picturePostsGiveTheComicNotTheNewsBesideIt() throws {
+        let article = try #require(ArticleExtractor.extract(comicPage, pageURL: pageURL, picturesFirst: true))
+        let doc = try SwiftSoup.parseBodyFragment(article.html)
+        #expect(try doc.select("img").array().map { try $0.attr("src") } == [
+            "https://blog.test/comics/p1@2x.jpg", "https://blog.test/comics/p2.jpg", "https://blog.test/comics/p3.jpg",
+        ])
+        #expect(try doc.select("img").first()?.attr("title") == "Hover")
+        #expect(!article.html.contains("Tailscale"))
+        // Otherwise the page's text wins.
+        let text = try #require(ArticleExtractor.extract(comicPage, pageURL: pageURL))
+        #expect(text.html.contains("Tailscale"))
+    }
+
+    @Test func pagesOfPicturesWithoutMuchTextGiveThePictures() throws {
+        // Like The Oatmeal: the strip in one container, with a line of
+        // text, then thumbnails of other comics.
+        let strip = (1...6).map { #"<p><img src="/blog/news/\#($0).png"></p>"# }.joined()
+        let page = """
+        <html><body><div class="ghost"><img src="/thumbnails/news_big.png"></div>
+        <div id="blog"><div class="post"><div class="post_body"><p>I have exciting news.</p>\(strip)
+        <p><a href="/comics/wombats"><img src="/thumbnails/wombats_big.png"></a></p></div></div></div>
+        </body></html>
+        """
+        let article = try #require(ArticleExtractor.extract(page, pageURL: pageURL))
+        let images = try SwiftSoup.parseBodyFragment(article.html).select("img").array().map { try $0.attr("src") }
+        #expect(images == (1...6).map { "https://blog.test/blog/news/\($0).png" })
+        #expect(article.html.contains("exciting news"))
+    }
+
+    @Test func picturePostsHaveLittleTextInTheFeed() {
+        #expect(ArticleExtractor.isPicturePost(feedHTML: "New Comic: Victor Von Dumb"))
+        #expect(ArticleExtractor.isPicturePost(feedHTML: nil))
+        #expect(!ArticleExtractor.isPicturePost(feedHTML: paragraph))
+    }
+
     @Test func savedPagesRoundTrip() throws {
         let article = ArticleExtractor.Article(html: "<p>Hi</p>", title: nil)
         let saved = String(decoding: ArticleExtractor.savedPage(article), as: UTF8.self)
