@@ -239,6 +239,36 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         let second = await refresher.refresh(force: true, now: now.addingTimeInterval(60))
         #expect(second.newArticlesByFeed == [b.id: 1], "feeds with nothing new are left out")
     }
+
+    @Test func reportsProgressUntilFinished() async throws {
+        let otherURL = URL(string: "https://b.test/feed")!
+        _ = try addSubscription(title: "Alpha")
+        _ = try addSubscription(otherURL)
+        await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "A", published: now)]))
+        await fetcher.set(otherURL, .failure(.http(status: 404)))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher, maxConcurrentFetches: 1)
+        let updates = await refresher.progressUpdates()
+        let collected = Task {
+            var seen: [RefreshProgress] = []
+            for await p in updates {
+                seen.append(p)
+                if p.isFinished { break }
+            }
+            return seen
+        }
+
+        await refresher.refresh(now: now)
+        let seen = await collected.value
+
+        let last = try #require(seen.last)
+        #expect(last.isFinished)
+        #expect(last.total == 2)
+        #expect(last.done == 2)
+        #expect(last.newArticles == 1)
+        #expect(last.fetching.isEmpty)
+        #expect(last.failures == [.init(feed: "b.test", error: "http(status: 404)")], "untitled feeds go by host")
+        #expect(seen.map(\.done) == seen.map(\.done).sorted())
+    }
 }
 
 /// Answers one feed straight away and hangs on the rest until cancelled.
