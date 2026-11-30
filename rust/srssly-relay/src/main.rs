@@ -30,9 +30,23 @@ async fn main() -> ExitCode {
                 }
             };
         }
+        // A single-use sign-up token for SRSSLY_REGISTRATION=invite.
+        Some("invite") => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            return match store.new_invite(now.map_or(0, |d| d.as_secs())) {
+                Ok(token) => {
+                    println!("{token}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("srssly-relay: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some(other) => {
             eprintln!(
-                "srssly-relay: unknown command {other}; usage: srssly-relay [new-generation]"
+                "srssly-relay: unknown command {other}; usage: srssly-relay [new-generation | invite]"
             );
             return ExitCode::FAILURE;
         }

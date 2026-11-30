@@ -14,7 +14,7 @@ pub struct Config {
     pub origin: String,
     /// `SRSSLY_DATABASE`, default `srssly-relay.db`.
     pub database: PathBuf,
-    /// `SRSSLY_REGISTRATION`: `open` or `closed` (the default).
+    /// `SRSSLY_REGISTRATION`: `open`, `invite` or `closed` (the default).
     pub registration: Registration,
     pub quota: Quota,
     /// `SRSSLY_TRUSTED_PROXIES`: comma-separated addresses or networks
@@ -44,6 +44,8 @@ impl Default for Quota {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Registration {
     Open,
+    /// Each sign-up needs a token from `srssly-relay invite`.
+    Invite,
     Closed,
 }
 
@@ -68,6 +70,7 @@ impl Config {
         let database = var("SRSSLY_DATABASE").unwrap_or_else(|| "srssly-relay.db".into());
         let registration = match var("SRSSLY_REGISTRATION").as_deref() {
             Some("open") => Registration::Open,
+            Some("invite") => Registration::Invite,
             Some("closed") | None => Registration::Closed,
             Some(other) => return Err(format!("SRSSLY_REGISTRATION: unknown mode {other}")),
         };
