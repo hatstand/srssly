@@ -44,6 +44,9 @@ struct SubscriptionDetailView: View {
             } footer: {
                 Text("Feed Content keeps what the feed sends, with its images. Article saves the article from the linked web page, for feeds that only send a summary. Full Page keeps the whole web page as the site shows it.")
             }
+            Section("Preview") {
+                OfflinePreviewView(subscription: subscription, mode: effectiveMode(subscription.cacheMode))
+            }
             Section("Status") {
                 if let url = subscription.feedURL {
                     LabeledContent("Feed", value: url.absoluteString)
@@ -68,10 +71,14 @@ struct SubscriptionDetailView: View {
         }
     }
 
-    private var automaticLabel: String {
+    /// The mode articles are saved with when `chosen` is picked.
+    private func effectiveMode(_ chosen: CacheMode) -> CacheMode {
         let rule = SiteRules.rule(article: subscription.siteURL, feed: subscription.feedURL)
-        let detected = CacheModeDetector.effectiveMode(.automatic, siteRule: rule?.cacheMode, detected: fetchState?.detectedCacheMode ?? .feedContent)
-        let name = switch detected {
+        return CacheModeDetector.effectiveMode(chosen, siteRule: rule?.cacheMode, detected: fetchState?.detectedCacheMode ?? .feedContent)
+    }
+
+    private var automaticLabel: String {
+        let name = switch effectiveMode(.automatic) {
         case .fullPage: "Full Page"
         case .extractedArticle: "Article"
         default: "Feed Content"
