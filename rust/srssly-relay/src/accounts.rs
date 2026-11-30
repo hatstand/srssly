@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use rusqlite::{Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
-use srssly_keys::{AccountId, AccountKeys};
+use srssly_keys::{AccountId, AccountKeys, KnownEpoch};
 
 use crate::{ApiError, Registration, Relay, Signed};
 
@@ -70,6 +70,78 @@ pub async fn create(
         StatusCode::CREATED,
         Json(json!({"revision": keys.revision})),
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PutKeys<'a> {
+    #[serde(borrow)]
+    keys: &'a RawValue,
+}
+
+/// `PUT /v1/account/keys`: replaces the record with one that descends from
+/// it. Signed by the stored record's auth key or the new one's, so a device
+/// can push back a rotation that a restored relay lost.
+pub async fn put_keys(
+    State(relay): State<Arc<Relay>>,
+    headers: HeaderMap,
+    signed: Signed,
+) -> Result<Json<Value>, ApiError> {
+    let if_match = headers.get("if-match").and_then(|v| v.to_str().ok());
+    let if_match: u64 = if_match
+        .and_then(|v| v.trim_matches('"').parse().ok())
+        .ok_or_else(|| ApiError::malformed("If-Match must name a revision"))?;
+    let body: PutKeys =
+        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+    let json = body.keys.get();
+    let keys = AccountKeys::from_json(json)?;
+    if keys.account_id != signed.account {
+        return Err(ApiError::unauthorized());
+    }
+    let mut conn = relay.store.conn();
+    let tx = conn.transaction()?;
+    let stored = tx.query_row(
+        "SELECT revision, known_epoch FROM accounts WHERE account_id = ?1",
+        [signed.account.as_bytes()],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+    );
+    let (revision, known) = match stored {
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Err(ApiError::unauthorized()),
+        stored => stored?,
+    };
+    let known: KnownEpoch = serde_json::from_str(&known).map_err(|e| {
+        eprintln!("srssly-relay: stored KnownEpoch: {e}");
+        ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    })?;
+    if signed.verify(&relay, &known.auth_public_key).is_err() {
+        signed.verify(&relay, &keys.auth_public_key)?;
+    }
+    if sql_int(if_match)? != revision {
+        return Err(ApiError::conflict(
+            "conflict",
+            "the record changed; fetch it again",
+        ));
+    }
+    if keys.revision <= known.revision {
+        return Err(ApiError::conflict("stale", "the revision must go up"));
+    }
+    let next = keys.verify_successor(&known)?;
+    tx.execute(
+        "UPDATE accounts SET keys = ?2, revision = ?3, known_epoch = ?4 WHERE account_id = ?1",
+        params![
+            keys.account_id.as_bytes(),
+            json,
+            sql_int(keys.revision)?,
+            serde_json::to_string(&next).expect("KnownEpoch serializes"),
+        ],
+    )?;
+    index(&tx, &keys.account_id, &keys)?;
+    tx.commit()?;
+    Ok(Json(json!({"revision": keys.revision})))
 }
 
 /// A stored key record, with the account ID for the unsigned lookups.
@@ -346,5 +418,78 @@ mod tests {
             .query_row("SELECT count(*) FROM accounts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(accounts, 1, "the refused account was rolled back");
+    }
+
+    fn put(t: &TestRelay, keys: &AccountKeys, signer: &RootSecret, if_match: u64) -> Request {
+        let body = format!(r#"{{"keys": {}}}"#, keys.to_json());
+        let mut request = t.signed("PUT", "/v1/account/keys", &keys.account_id, signer, &body);
+        let value = if_match.to_string().parse().unwrap();
+        request.headers_mut().insert("if-match", value);
+        request
+    }
+
+    #[tokio::test]
+    async fn updates_the_record_and_its_index() {
+        let t = TestRelay::new(Registration::Open);
+        let (mut keys, root) = new_account();
+        create(&t, &keys, &root).await;
+        let b = SoftPasskey::generate();
+        keys.add_passkey(&root, &b, "b").unwrap();
+        let (status, json) = send(&t.app, put(&t, &keys, &root, 1)).await;
+        assert_eq!((status, json), (StatusCode::OK, json!({"revision": 2})));
+        let hash = keys.passkeys[1].credential_id_hash.to_base64url();
+        let get = Request::get(format!("/v1/passkeys/{hash}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&t.app, get).await.1["revision"], 2);
+
+        // Rotation, pushed with the new root's key; then the old key is out.
+        let new_root = keys.rotate(&root).unwrap();
+        let (status, _) = send(&t.app, put(&t, &keys, &new_root, 2)).await;
+        assert_eq!(status, StatusCode::OK);
+        let old = t.signed("GET", "/v1/account/keys", &keys.account_id, &root, "");
+        assert_eq!(send(&t.app, old).await.1["error"], "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn refuses_conflicting_stale_and_forked_records() {
+        let t = TestRelay::new(Registration::Open);
+        let (keys, root) = new_account();
+        create(&t, &keys, &root).await;
+        let error = |r: Request| async { send(&t.app, r).await.1["error"].clone() };
+
+        let mut changed = keys.clone();
+        changed
+            .add_passkey(&root, &SoftPasskey::generate(), "b")
+            .unwrap();
+        assert_eq!(error(put(&t, &changed, &root, 7)).await, "conflict");
+        assert_eq!(error(put(&t, &keys, &root, 1)).await, "stale");
+        let mut edited = changed.clone();
+        edited.passkeys[1].label = "relay's".into();
+        assert_eq!(error(put(&t, &edited, &root, 1)).await, "tampered");
+        // Signed by neither the stored nor the uploaded record's key.
+        let stranger = RootSecret::generate();
+        assert_eq!(error(put(&t, &changed, &stranger, 1)).await, "unauthorized");
+        let mut no_match = put(&t, &changed, &root, 1);
+        no_match.headers_mut().remove("if-match");
+        assert_eq!(error(no_match).await, "malformed");
+    }
+
+    #[tokio::test]
+    async fn a_passkey_on_another_account_isnt_added() {
+        let t = TestRelay::new(Registration::Open);
+        let shared = SoftPasskey::generate();
+        let (other, other_root) = AccountKeys::create(&shared, "other").unwrap();
+        create(&t, &other, &other_root).await;
+        let (mut keys, root) = new_account();
+        create(&t, &keys, &root).await;
+        keys.add_passkey(&root, &shared, "shared").unwrap();
+        let (status, json) = send(&t.app, put(&t, &keys, &root, 1)).await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("duplicate_lookup"))
+        );
+        let read = t.signed("GET", "/v1/account/keys", &keys.account_id, &root, "");
+        assert_eq!(send(&t.app, read).await.1["revision"], 1);
     }
 }
