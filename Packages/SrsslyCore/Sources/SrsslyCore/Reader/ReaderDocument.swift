@@ -38,10 +38,13 @@ public enum ReaderDocument {
         public var extraImages: [ImageReference]
         /// Show image title text as captions (hover text on xkcd, SMBC).
         public var showsImageTitles: Bool
+        /// Put extra images behind a button that reveals them in place.
+        public var hidesExtraImages: Bool
 
         public init(
             title: String, byline: String, link: URL?, html: String?,
-            extraImages: [ImageReference] = [], showsImageTitles: Bool = false
+            extraImages: [ImageReference] = [], showsImageTitles: Bool = false,
+            hidesExtraImages: Bool = false
         ) {
             self.title = title
             self.byline = byline
@@ -49,6 +52,7 @@ public enum ReaderDocument {
             self.html = html
             self.extraImages = extraImages
             self.showsImageTitles = showsImageTitles
+            self.hidesExtraImages = hidesExtraImages
         }
     }
 
@@ -105,9 +109,16 @@ public enum ReaderDocument {
                 }
             }
 
+            // A <details> opens without JavaScript, which the reader has off.
+            var extrasParent = content
+            if item.hidesExtraImages, item.extraImages.contains(where: { !present.contains($0.url) }) {
+                extrasParent = try content.appendElement("details")
+                try extrasParent.addClass("srssly-bonus")
+                try extrasParent.appendElement("summary").attr("aria-label", "Bonus panel")
+            }
             for extra in item.extraImages where !present.contains(extra.url) {
                 present.insert(extra.url)
-                let figure = try content.appendElement("figure")
+                let figure = try extrasParent.appendElement("figure")
                 try figure.addClass("srssly-extra")
                 let img = try figure.appendElement("img")
                 try img.attr("src", (cached(extra.url).map(cacheURL(fileName:)) ?? extra.url).absoluteString)
@@ -227,5 +238,10 @@ public enum ReaderDocument {
     hr { border: 0; border-top: 1px solid #8e8e9366; margin: 2em 0; }
     img { border-radius: 6px; }
     blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid #8e8e9366; }
+    .srssly-bonus > summary { list-style: none; display: block; width: 52px; height: 52px; margin: 1em auto;
+           border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff7a7a, #d10000 55%, #7a0000);
+           box-shadow: 0 4px 0 #5a0000, 0 6px 10px #0005; -webkit-tap-highlight-color: transparent; }
+    .srssly-bonus > summary::-webkit-details-marker { display: none; }
+    .srssly-bonus[open] > summary { transform: translateY(3px); box-shadow: 0 1px 0 #5a0000, 0 2px 4px #0005; }
     """
 }

@@ -17,16 +17,25 @@ public struct SiteRule: Sendable, Equatable {
     /// Whether images' `title` text is part of the content (hover text),
     /// so the reader shows it on tap or as a caption. iOS has no hover.
     public var showsImageTitles: Bool
+    /// Whether the site answers with an HTTP error status (SMBC: 500) while
+    /// still sending the whole page, so the page is read anyway.
+    public var pagesHaveErrorStatus: Bool
+    /// Whether page images the feed leaves out start hidden behind a button,
+    /// like SMBC's red button for its bonus panel.
+    public var hidesExtraImages: Bool
 
     public init(
         name: String, hosts: [String], cacheMode: CacheMode? = nil,
-        pageImageSelectors: [String] = [], showsImageTitles: Bool = false
+        pageImageSelectors: [String] = [], showsImageTitles: Bool = false,
+        pagesHaveErrorStatus: Bool = false, hidesExtraImages: Bool = false
     ) {
         self.name = name
         self.hosts = hosts
         self.cacheMode = cacheMode
         self.pageImageSelectors = pageImageSelectors
         self.showsImageTitles = showsImageTitles
+        self.pagesHaveErrorStatus = pagesHaveErrorStatus
+        self.hidesExtraImages = hidesExtraImages
     }
 
     public func matches(_ url: URL) -> Bool {
@@ -42,10 +51,11 @@ public enum SiteRules {
         SiteRule(name: "xkcd", hosts: ["xkcd.com"], showsImageTitles: true),
         // The comic and its hover text are on the page (#cc-comic); the
         // red-button bonus panel is a hidden image under #aftercomic that
-        // the feed never includes.
+        // the feed never includes. Every page comes with HTTP 500.
         SiteRule(
             name: "SMBC", hosts: ["smbc-comics.com"],
-            pageImageSelectors: ["#cc-comic", "#aftercomic img"], showsImageTitles: true
+            pageImageSelectors: ["#cc-comic", "#aftercomic img"], showsImageTitles: true,
+            pagesHaveErrorStatus: true, hidesExtraImages: true
         ),
         // The feed mixes news posts with comics that are just a title, so
         // detection can't tell; the comic is pulled out of the page.

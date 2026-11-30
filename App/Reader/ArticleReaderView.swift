@@ -129,7 +129,15 @@ struct ArticleReaderView: View {
 
     var body: some View {
         ReaderWebView(content: content ?? .html("", base: nil), cache: offlineCacher?.cache)
-            .task(id: showingWebPage) { content = await makeContent() }
+            // Rebuilt once caching finishes, which may bring page extras.
+            .task(id: ContentKey(showingWebPage: showingWebPage, cachedAt: article.offlineCachedAt)) {
+                content = await makeContent()
+            }
+    }
+
+    private struct ContentKey: Hashable {
+        var showingWebPage: Bool
+        var cachedAt: Date?
     }
 
     /// Builds the reader HTML off the main actor; parsing a big page can
@@ -151,7 +159,8 @@ struct ArticleReaderView: View {
             // The feed's image enclosures (the comic, on Cyanide & Happiness)
             // come first, then images a site rule found on the page.
             extraImages: enclosures.map { ImageReference(url: $0) } + article.extraImages,
-            showsImageTitles: rule?.showsImageTitles ?? false
+            showsImageTitles: rule?.showsImageTitles ?? false,
+            hidesExtraImages: rule?.hidesExtraImages ?? false
         )
         let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
         let wantsPage = subscription?.cacheMode != .feedContent && enclosures.isEmpty

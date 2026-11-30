@@ -8,10 +8,13 @@ import Testing
 actor StubResourceFetcher: ResourceFetching {
     var responses: [URL: Result<FetchedResource, ResourceFetchError>] = [:]
     var requests: [(URL, Bool)] = []
+    /// HTTP error statuses sent with a page's body.
+    var statuses: [URL: Int] = [:]
 
-    func set(_ url: String, html: String) {
+    func set(_ url: String, html: String, status: Int? = nil) {
         let u = URL(string: url)!
         responses[u] = .success(FetchedResource(data: Data(html.utf8), mimeType: "text/html", finalURL: u))
+        statuses[u] = status
     }
 
     func set(_ url: String, bytes: Int) {
@@ -24,9 +27,10 @@ actor StubResourceFetcher: ResourceFetching {
     func requested() -> [URL] { requests.map(\.0) }
     func cellularFlags() -> [Bool] { requests.map(\.1) }
 
-    func fetch(_ url: URL, allowsCellular: Bool) async throws(ResourceFetchError) -> FetchedResource {
+    func fetch(_ url: URL, allowsCellular: Bool, acceptsErrorStatus: Bool) async throws(ResourceFetchError) -> FetchedResource {
         requests.append((url, allowsCellular))
         guard let response = responses[url] else { throw .http(status: 404) }
+        if let status = statuses[url], !acceptsErrorStatus { throw .http(status: status) }
         return try response.get()
     }
 }
@@ -198,10 +202,11 @@ actor StubResourceFetcher: ResourceFetching {
         let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
         let a = try article(sub, "1", link: "https://www.smbc-comics.com/comic/today",
                             html: #"<img src="https://www.smbc-comics.com/comics/today.png">"#)
+        // SMBC really does send every page with a 500.
         await fetcher.set("https://www.smbc-comics.com/comic/today", html: """
         <img title="Hover!" src="/comics/today.png" id="cc-comic">
         <div id="aftercomic" style="display:none"><img src="/comics/todayafter.png"></div>
-        """)
+        """, status: 500)
         await fetcher.set("https://www.smbc-comics.com/comics/today.png", bytes: 30)
         await fetcher.set("https://www.smbc-comics.com/comics/todayafter.png", bytes: 20)
 
@@ -213,6 +218,42 @@ actor StubResourceFetcher: ResourceFetching {
         #expect(saved.extraImages.last?.url.lastPathComponent == "todayafter.png")
         #expect(cache.hasResource(URL(string: "https://www.smbc-comics.com/comics/todayafter.png")!))
         #expect(await fetcher.requested().filter { $0.lastPathComponent == "today.png" }.count == 1, "shared image fetched once")
+    }
+
+    @Test(arguments: SMBCFixtures.comics)
+    func realSMBCPageServedWith500CachesTheBonusPanel(comic: String) async throws {
+        let item = try SMBCFixtures.item(comic)
+        let link = SMBCFixtures.pageURL(comic)
+        let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
+        let a = try article(sub, comic, link: link.absoluteString, html: item.summaryHTML)
+        await fetcher.set(link.absoluteString, html: try SMBCFixtures.page(comic), status: 500)
+        let images = SiteRules.pageImages(try SMBCFixtures.page(comic), pageURL: link, selectors: ["#cc-comic", "#aftercomic img"])
+        for image in images { await fetcher.set(image.url.absoluteString, bytes: 10) }
+
+        #expect(await makeCacher().run(allowsCellular: false, now: now).cached == 1)
+
+        let saved = try stored(a.key)
+        let bonus = try #require(saved.extraImages.last)
+        #expect(bonus.url.lastPathComponent.hasSuffix("after.webp"))
+        #expect(cache.hasResource(bonus.url), "bonus panel kept for offline reading")
+    }
+
+    @Test func errorStatusPageWithoutTheRulesImagesIsRetried() async throws {
+        let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
+        let a = try article(sub, "1", link: "https://www.smbc-comics.com/comic/down")
+        await fetcher.set("https://www.smbc-comics.com/comic/down", html: "<p>Internal Server Error</p>", status: 500)
+
+        #expect(await makeCacher().run(allowsCellular: false, now: now).failed == 1)
+        #expect(try stored(a.key).offlineCachedAt == nil)
+    }
+
+    @Test func errorStatusFailsWithoutASiteRule() async throws {
+        let sub = try subscription("https://news.test/rss", detected: .fullPage)
+        let a = try article(sub, "1", link: "https://news.test/a")
+        await fetcher.set("https://news.test/a", html: "<p>Oops</p>", status: 500)
+
+        #expect(await makeCacher().run(allowsCellular: false, now: now).failed == 1)
+        #expect(try stored(a.key).offlineError?.contains("500") == true)
     }
 
     @Test func siteRuleOverridesDetection() async throws {

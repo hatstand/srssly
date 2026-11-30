@@ -25,7 +25,15 @@ public enum ResourceFetchError: Error, Equatable, Sendable {
 
 /// Downloads pages and images for the offline cache.
 public protocol ResourceFetching: Sendable {
-    func fetch(_ url: URL, allowsCellular: Bool) async throws(ResourceFetchError) -> FetchedResource
+    /// `acceptsErrorStatus` returns the body of a 4xx/5xx response instead
+    /// of throwing, for sites that send real pages with an error status.
+    func fetch(_ url: URL, allowsCellular: Bool, acceptsErrorStatus: Bool) async throws(ResourceFetchError) -> FetchedResource
+}
+
+extension ResourceFetching {
+    public func fetch(_ url: URL, allowsCellular: Bool) async throws(ResourceFetchError) -> FetchedResource {
+        try await fetch(url, allowsCellular: allowsCellular, acceptsErrorStatus: false)
+    }
 }
 
 /// Downloads directly from the sites.
@@ -62,7 +70,7 @@ public struct HTTPResourceFetcher: ResourceFetching {
     /// Plain http URLs, and redirects to them, are fetched over https:
     /// App Transport Security blocks http. Callers keep the original URL as
     /// the cache key, so the reader finds the file either way.
-    public func fetch(_ url: URL, allowsCellular: Bool) async throws(ResourceFetchError) -> FetchedResource {
+    public func fetch(_ url: URL, allowsCellular: Bool, acceptsErrorStatus: Bool) async throws(ResourceFetchError) -> FetchedResource {
         let session = allowsCellular ? anyNetwork : wifiOnly
         let data: Data
         let response: URLResponse
@@ -76,7 +84,8 @@ public struct HTTPResourceFetcher: ResourceFetching {
         } catch {
             throw .transport(String(describing: error))
         }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode),
+           !(acceptsErrorStatus && http.statusCode >= 400) {
             throw .http(status: http.statusCode)
         }
         guard data.count <= Self.maxBytes else { throw .tooLarge }
