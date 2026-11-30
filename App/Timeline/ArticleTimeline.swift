@@ -107,7 +107,7 @@ struct ArticleTimeline: View {
                 case .all:
                     ContentUnavailableView("Nothing Yet", systemImage: "tray", description: Text("New articles will appear here."))
                 case .unread:
-                    ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("No unread articles."))
+                    CaughtUpView()
                 case .starred:
                     ContentUnavailableView("No Starred Articles", systemImage: "star", description: Text("Swipe left on an article to star it."))
                 }
