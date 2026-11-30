@@ -122,6 +122,9 @@ results["binding"] = H(
 # binding (account.rs) has a label of its own and no credential hash.
 recovery_prf = hkdf(b"srssly/v4/recovery-key", bytes(range(0x40, 0x60)), b"prf", 32)
 results["recovery_prf"] = recovery_prf
+results["recovery_lookup_id"] = hkdf(
+    b"srssly/v4/recovery-key", bytes(range(0x40, 0x60)), b"lookup", 32
+)
 results["recovery_public"] = raw(passkey_key_pair(recovery_prf).public_key())
 results["recovery_binding"] = H(
     hkdf(b"srssly/v1/passkey-kem", recovery_prf, b"binding-mac", 32),
@@ -181,6 +184,7 @@ EXPECTED = {
     "link_signature": "82b9ee112d049cd2de6c9b354a838ac9a0ad1db9be09a5f75ccec15f68961ed0103a873418d8369b795e6c041b3ae9be25560c6ce051fcefc825822f259b200e",
     "relay_auth_signature": "b7c2ef0b393ecc7eacd8830aeaf0be382b966cb6b6c9c7a130a92b7fe4503014d98a171d75182b3ea7b8e6f292320bfd3014b2de42784cb6bf9cfc2fc5e7a70a",
     "recovery_prf": "d393d5b0bc63b4294bd9331750a9d9c65b39a105c89238e18370fbf0471cb83d",
+    "recovery_lookup_id": "48d5ea1e7e3d7070969f0418c155211db09005e971fdacf88f51213d29eb3c39",
     "recovery_public": "b127f32765d2ec7174795f40c6e9ae5ed69cd2429cbcf4dd7404e34a483a632e",
     "recovery_binding": "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
     "request_signature": "6835867ed8181b2b24125afb31a55ac980b07a30eccae821eee8ea249e2f36d2486215d10e41fb7bf1997ebd5ffc56102bd6fe633fff3f7a81b60da1c37f9804",

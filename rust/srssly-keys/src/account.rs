@@ -71,6 +71,10 @@ pub struct PasskeyInfo {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecoverySlot {
+    /// [`RecoveryKey::lookup_id`], which the relay indexes so the key alone
+    /// can find the account.
+    #[serde(with = "b64")]
+    pub lookup_id: [u8; 32],
     pub wrapped: WrappedSecret,
     pub binding: Binding,
 }
@@ -271,7 +275,8 @@ impl AccountKeys {
         }
         t.field(&u32::from(self.recovery.is_some()).to_be_bytes());
         if let Some(r) = &self.recovery {
-            t.field(&r.wrapped.public_key)
+            t.field(&r.lookup_id)
+                .field(&r.wrapped.public_key)
                 .field(&r.wrapped.encapped_key)
                 .field(&r.wrapped.ciphertext)
                 .field(&r.binding.epoch.to_be_bytes())
@@ -584,6 +589,7 @@ impl AccountKeys {
         )?;
         self.revision = self.next_revision()?;
         let mut slot = RecoverySlot {
+            lookup_id: key.lookup_id(),
             wrapped,
             binding: Binding {
                 epoch: self.epoch,
@@ -701,6 +707,7 @@ impl AccountKeys {
                 &recovery_slot_id(),
             )?;
             next.recovery = Some(RecoverySlot {
+                lookup_id: slot.lookup_id,
                 wrapped,
                 binding: slot.binding,
             });
@@ -936,6 +943,7 @@ mod tests {
         // The recovery slot is signed too: one the relay adds is caught.
         let mut slotted = keys.clone();
         slotted.recovery = Some(RecoverySlot {
+            lookup_id: [1; 32],
             wrapped: keys.passkeys[0].wrapped.clone(),
             binding: keys.passkeys[0].binding,
         });
@@ -1286,6 +1294,21 @@ mod tests {
         assert_eq!(back.recovery.as_ref().unwrap().binding.epoch, 0);
     }
 
+    /// The relay indexes the slot's lookup ID; it's signed like the rest.
+    #[test]
+    fn recovery_slot_carries_a_signed_lookup_id() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let recovery = keys.set_recovery_key(&root).unwrap();
+        let slot = keys.recovery.as_ref().unwrap();
+        assert_eq!(slot.lookup_id, recovery.lookup_id());
+        assert_ne!(slot.lookup_id, recovery.prf().as_bytes()[..]);
+        let mut moved = keys.clone();
+        moved.recovery.as_mut().unwrap().lookup_id[0] ^= 1;
+        assert_eq!(moved.verify(&root), Err(Error::Tampered));
+        keys.rotate(&root).unwrap();
+        assert_eq!(keys.recovery.unwrap().lookup_id, recovery.lookup_id());
+    }
+
     /// The relay can seal a root of its own to the stored recovery public
     /// key, or put back the slot from an earlier epoch, but neither unlocks.
     #[test]
@@ -1633,6 +1656,7 @@ mod tests {
         };
         let prf = RecoveryKey::from_entropy(&std::array::from_fn(|i| 0x40 + i as u8)).prf();
         let slot = RecoverySlot {
+            lookup_id: [0; 32],
             wrapped: WrappedSecret {
                 public_key: *PasskeyKeyPair::from_prf(&prf).public_key(),
                 encapped_key: [0; 32],

@@ -74,6 +74,18 @@ impl RecoveryKey {
         PrfOutput::from_bytes(&mut out).expect("HKDF output looks random")
     }
 
+    /// Where a relay finds the account for this key, so a user with only the
+    /// recovery key can sign in: `HKDF-SHA256(salt = "srssly/v4/recovery-key",
+    /// ikm = the 32 bytes, info = "lookup")`. Public, and stored in the
+    /// recovery slot; it reveals nothing about the PRF stand-in.
+    pub fn lookup_id(&self) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        Hkdf::<Sha256>::new(Some(b"srssly/v4/recovery-key"), entropy(&self.0).as_ref())
+            .expand(b"lookup", &mut out)
+            .expect("HKDF output length is valid");
+        out
+    }
+
     /// The 24 words, to show the user once. Only built with
     /// `export-root-secret`, since they are the root secret.
     #[cfg(any(test, feature = "export-root-secret"))]
@@ -191,6 +203,11 @@ mod tests {
             "recovery_prf",
             key.prf().as_bytes(),
             "d393d5b0bc63b4294bd9331750a9d9c65b39a105c89238e18370fbf0471cb83d",
+        );
+        assert_hex(
+            "recovery_lookup_id",
+            &key.lookup_id(),
+            "48d5ea1e7e3d7070969f0418c155211db09005e971fdacf88f51213d29eb3c39",
         );
     }
 }
