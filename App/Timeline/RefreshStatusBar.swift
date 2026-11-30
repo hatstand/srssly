@@ -6,6 +6,7 @@ import SwiftUI
 /// Then the outcome, briefly.
 struct RefreshStatusBar: View {
     let progress: RefreshProgress
+    var showFailures: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -13,8 +14,11 @@ struct RefreshStatusBar: View {
                 Text(headline).fontWeight(.semibold)
                 Spacer()
                 if !progress.failures.isEmpty {
-                    Label("\(progress.failures.count) failed", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    Button(action: showFailures) {
+                        Label("\(progress.failures.count) failed", systemImage: "exclamationmark.triangle.fill")
+                    }
+                    .foregroundStyle(.orange)
+                    .accessibilityHint("Shows which feeds failed")
                 }
             }
             if !progress.isFinished {
@@ -31,7 +35,7 @@ struct RefreshStatusBar: View {
         .glassEffect(in: .rect(cornerRadius: 16))
         .padding(.horizontal)
         .padding(.bottom, 8)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("refresh-status")
     }
 
@@ -53,5 +57,27 @@ struct RefreshStatusBar: View {
         guard let first = progress.fetching.first else { return " " }
         let more = progress.fetching.count - 1
         return more > 0 ? "\(first) and \(more) more" : first
+    }
+}
+
+/// The feeds that failed in a refresh, and why.
+struct RefreshFailuresView: View {
+    let failures: [RefreshProgress.Failure]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(Array(failures.enumerated()), id: \.offset) { _, failure in
+                LabeledContent(failure.feed, value: failure.error)
+            }
+            .navigationTitle("Failed Feeds")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

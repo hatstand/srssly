@@ -46,6 +46,9 @@ struct ArticleTimeline: View {
     /// pull to refresh runs, and for a moment after.
     @State private var refreshProgress: RefreshProgress?
     @State private var showsRefreshStatus = false
+    /// Kept apart from the progress, so the list stays put when it's replaced.
+    @State private var refreshFailures: [RefreshProgress.Failure] = []
+    @State private var showsRefreshFailures = false
 
     init(subscriptions: [Subscription], only subscriptionID: UUID? = nil) {
         self.subscriptions = subscriptions
@@ -118,11 +121,17 @@ struct ArticleTimeline: View {
         }
         .safeAreaInset(edge: .bottom) {
             if showsRefreshStatus, let refreshProgress {
-                RefreshStatusBar(progress: refreshProgress)
+                RefreshStatusBar(progress: refreshProgress) {
+                    refreshFailures = refreshProgress.failures
+                    showsRefreshFailures = true
+                }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.default, value: showsRefreshStatus)
+        .sheet(isPresented: $showsRefreshFailures) {
+            RefreshFailuresView(failures: refreshFailures)
+        }
         .onAppear { if hiddenRead == nil { settle() } }
         .onChange(of: filter) { settle() }
         .onChange(of: scenePhase) { _, phase in
