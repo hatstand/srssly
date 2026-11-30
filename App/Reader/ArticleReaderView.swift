@@ -125,18 +125,8 @@ struct ArticleReaderView: View {
         let cache = offlineCacher?.cache
         let savedPage = article.offlinePageFile.flatMap { cache?.page(named: $0) }
         let rule = SiteRules.rule(article: link, feed: subscription?.feedURL)
-        let byline = [subscription?.title, article.publishedAt.formatted(date: .abbreviated, time: .shortened)]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        let html = article.contentHTML ?? article.summaryHTML
-        let enclosures = ReaderDocument.enclosuresToShow(article.imageEnclosures, feedHTML: html, base: link)
-        let item = ReaderDocument.Item(
-            title: article.title, byline: byline, link: link,
-            html: html,
-            // The feed's image enclosures (the comic, on Cyanide & Happiness)
-            // come first, then images a site rule found on the page.
-            extraImages: enclosures.map { ImageReference(url: $0) } + article.extraImages,
-            showsImageTitles: rule?.showsImageTitles ?? false
-        )
+        let item = ReaderDocument.Item(article: article, subscription: subscription)
+        let enclosures = ReaderDocument.enclosuresToShow(article.imageEnclosures, feedHTML: item.html, base: link)
         let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
         let wantsPage = subscription?.cacheMode != .feedContent && enclosures.isEmpty
             && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
