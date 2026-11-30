@@ -52,6 +52,9 @@ public enum FetchError: Error, Equatable, Sendable {
     case notAFeed
     case parse(FeedParseError)
     case transport(String)
+    /// The feed's URL is plain http, which App Transport Security blocks,
+    /// and the same URL over https failed with this error.
+    indirect case httpsFailed(FetchError)
 }
 
 /// Fetches and parses one feed. An interface so a server-side aggregator can
@@ -70,7 +73,25 @@ public struct HTTPFeedFetcher: FeedFetching {
         self.session = session
     }
 
+    /// Fetches an `http` feed over https instead, since App Transport
+    /// Security won't allow plain http. If that works, the https URL is
+    /// reported as `movedTo` so the subscription switches to it. If not, the
+    /// http URL is kept, so a site that adds https later gets picked up.
     public func fetch(_ request: FetchRequest) async throws(FetchError) -> FetchResult {
+        let secure = request.url.upgradedToHTTPS
+        guard secure != request.url else { return try await fetchSecure(request) }
+        var upgraded = request
+        upgraded.url = secure
+        do throws(FetchError) {
+            var result = try await fetchSecure(upgraded)
+            result.movedTo = result.movedTo ?? secure
+            return result
+        } catch {
+            throw .httpsFailed(error)
+        }
+    }
+
+    private func fetchSecure(_ request: FetchRequest) async throws(FetchError) -> FetchResult {
         let first = try await get(request.url, etag: request.etag, lastModified: request.lastModified)
         if first.status == 304 {
             return FetchResult(
@@ -87,7 +108,7 @@ public struct HTTPFeedFetcher: FeedFetching {
             // An old feed URL that now serves the site. Follow its feed link
             // once, and remember the new URL.
             let html = String(decoding: first.body, as: UTF8.self)
-            guard let feedURL = FeedDiscovery.feedLinks(inHTML: html, baseURL: first.finalURL).first else {
+            guard let feedURL = FeedDiscovery.feedLinks(inHTML: html, baseURL: first.finalURL).first?.upgradedToHTTPS else {
                 throw .notAFeed
             }
             response = try await get(feedURL, etag: nil, lastModified: nil)
@@ -164,6 +185,9 @@ public struct HTTPFeedFetcher: FeedFetching {
 /// Only a chain made entirely of permanent redirects (301, 308) counts: a
 /// temporary hop anywhere means the original URL should be kept. FeedBurner,
 /// for example, uses 302s.
+///
+/// A redirect to plain http is followed over https instead, since App
+/// Transport Security would block it.
 private final class RedirectRecorder: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var allPermanent = true
@@ -177,6 +201,7 @@ private final class RedirectRecorder: NSObject, URLSessionTaskDelegate, @uncheck
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
+        let request = request.upgradedToHTTPS
         lock.withLock {
             if response.statusCode == 301 || response.statusCode == 308 {
                 target = request.url

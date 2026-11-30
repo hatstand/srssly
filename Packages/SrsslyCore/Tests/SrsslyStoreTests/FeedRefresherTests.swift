@@ -98,6 +98,43 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         #expect(lastRequest.contentHash == "h")
     }
 
+    /// Regression: C&H's comic is only an enclosure, which wasn't stored.
+    @Test func storesCyanideAndHappinessComicFromItsEnclosure() async throws {
+        _ = try addSubscription()
+        let feed = try FeedParser.parse(try fixture("explosm-rss.xml"))
+        await fetcher.set(feedURL, updated(feed.items))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+
+        await refresher.refresh(now: now)
+
+        let newest = try #require(try articles().first)
+        #expect(newest.title == "Comic for 2026.11.27 - Smell This")
+        #expect(newest.imageEnclosures == [URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!])
+    }
+
+    @Test func refetchUpdatesImageEnclosures() async throws {
+        _ = try addSubscription()
+        let image = URL(string: "https://a.test/c.png")!
+        await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "C", published: now)]))
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+        await refresher.refresh(now: now)
+        let context = ModelContext(container)
+        let cached = try #require(try context.fetch(FetchDescriptor<Article>()).first)
+        cached.offlineCachedAt = now
+        cached.offlineAttempts = 3
+        try context.save()
+
+        await fetcher.set(feedURL, updated([ParsedItem(
+            guid: "1", title: "C", published: now, enclosures: [Enclosure(url: image, mimeType: "image/png")]
+        )]))
+        await refresher.refresh(force: true, now: now.addingTimeInterval(60))
+
+        #expect(try articles().map(\.imageEnclosures) == [[image]])
+        let refetched = try #require(try articles().first)
+        #expect(refetched.offlineCachedAt == nil, "cached again to save the new image")
+        #expect(refetched.offlineAttempts == 0)
+    }
+
     @Test func skipsFeedsThatAreNotDueUnlessForced() async throws {
         _ = try addSubscription()
         await fetcher.set(feedURL, updated([ParsedItem(guid: "1", title: "A", published: now)]))
@@ -108,6 +145,24 @@ func updated(_ items: [ParsedItem], title: String? = "Feed", etag: String? = "\"
         #expect(soon.attempted == 0)
         let forced = await refresher.refresh(force: true, now: now.addingTimeInterval(60))
         #expect(forced.attempted == 1)
+    }
+
+    @Test func httpFeedBackedOffBeforeTheUpgradeIsRetriedOnce() async throws {
+        // Earlier builds failed it on App Transport Security and backed off.
+        let http = URL(string: "http://b.test/feed")!
+        _ = try addSubscription(http)
+        await fetcher.set(http, .failure(.httpsFailed(.http(status: 403))))
+        let state = FeedFetchState(subscriptionID: FeedURL.subscriptionID(for: http))
+        state.lastAttemptAt = now
+        state.consecutiveFailures = 6
+        state.lastError = "transport(\"App Transport Security policy requires the use of a secure connection.\")"
+        container.mainContext.insert(state)
+        try container.mainContext.save()
+        let refresher = FeedRefresher(container: container, fetcher: fetcher)
+
+        #expect(await refresher.refresh(now: now.addingTimeInterval(60)).attempted == 1)
+        // Failed over https too: back to the usual backoff.
+        #expect(await refresher.refresh(now: now.addingTimeInterval(120)).attempted == 0)
     }
 
     @Test func failuresCountUpAndBackOff() async throws {

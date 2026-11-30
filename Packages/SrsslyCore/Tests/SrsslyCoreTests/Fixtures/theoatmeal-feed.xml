@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- generator="FeedCreator 1.7.2" -->
+<rdf:RDF
+    xmlns="http://purl.org/rss/1.0/"
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <channel rdf:about="http://theoatmeal.com/feed/rss">
+        <title>The Oatmeal - Comics by Matthew Inman</title>
+        <description>I make comics about science, cats, social media, and sometimes goats.</description>
+        <link>http://theoatmeal.com/</link>
+       <dc:date>2026-11-28T22:20:07+01:00</dc:date>
+        <items>
+            <rdf:Seq>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/science_book_news?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/dead_therapist?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/jimothy?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/comics/oracle_scars?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/comics/finish_drawing?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/comics/naked_mole_rats?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/dog_paradox_trailer?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/dog_paradox_premiere?no_popup=1"/>
+                <rdf:li rdf:resource="http://theoatmeal.com/blog/demodex?no_popup=1"/>
+            </rdf:Seq>
+        </items>
+    </channel>
+    <item rdf:about="http://theoatmeal.com/blog/science_book_news?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-09-24T17:14:15+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>Oh my goodness I can't believe it</title>
+        <link>http://theoatmeal.com/blog/science_book_news?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/science_book_news?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/science_book_news_big.png&quot; alt=&quot;Oh my goodness I can't believe it&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;I have exciting news.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/science_book_news?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/blog/dead_therapist?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-08-30T14:16:54+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>The therapist is dead</title>
+        <link>http://theoatmeal.com/blog/dead_therapist?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/dead_therapist?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/dead_therapist_big.png&quot; alt=&quot;The therapist is dead&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;Can you figure out who murdered the therapist?&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/dead_therapist?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/blog/jimothy?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-07-17T14:34:55+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>Jimothy</title>
+        <link>http://theoatmeal.com/blog/jimothy?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/jimothy?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/jimothy_big.png&quot; alt=&quot;Jimothy&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;I drew a raccoon and other important updates.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/jimothy?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/comics/oracle_scars?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-07-10T15:36:49+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>Scars</title>
+        <link>http://theoatmeal.com/comics/oracle_scars?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/comics/oracle_scars?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/oracle_scars_big.png&quot; alt=&quot;Scars&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;An oracle comic &lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/comics/oracle_scars?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/comics/finish_drawing?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-03-01T17:58:01+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>Finish the drawing. It is NOT a plane!</title>
+        <link>http://theoatmeal.com/comics/finish_drawing?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/comics/finish_drawing?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/finish_drawing_big.png&quot; alt=&quot;Finish the drawing. It is NOT a plane!&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;I finished it.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/comics/finish_drawing?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/comics/naked_mole_rats?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-02-26T20:49:44+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>We need to talk about naked mole rats</title>
+        <link>http://theoatmeal.com/comics/naked_mole_rats?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/comics/naked_mole_rats?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/naked_mole_rats_big.png&quot; alt=&quot;We need to talk about naked mole rats&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;This is a comic about naked mole rats, aka tube goblins.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/comics/naked_mole_rats?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/blog/dog_paradox_trailer?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2026-01-12T17:19:14+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>My Dog: The Paradox - Trailer</title>
+        <link>http://theoatmeal.com/blog/dog_paradox_trailer?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/dog_paradox_trailer?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/dog_paradox_trailer_big.png&quot; alt=&quot;My Dog: The Paradox - Trailer&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;Watch the trailer for My Dog: The Paradox, a short film about my dog.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/dog_paradox_trailer?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/blog/dog_paradox_premiere?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2025-12-15T22:33:00+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>My Dog: The Paradox - Film premiere</title>
+        <link>http://theoatmeal.com/blog/dog_paradox_premiere?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/dog_paradox_premiere?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/dog_paradox_premiere_big.png&quot; alt=&quot;My Dog: The Paradox - Film premiere&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;You're invited to the premiere of my first animated film.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/dog_paradox_premiere?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+    <item rdf:about="http://theoatmeal.com/blog/demodex?no_popup=1">
+        <dc:format>text/html</dc:format>
+        <dc:date>2025-12-10T17:39:14+01:00</dc:date>
+        <dc:source>http://theoatmeal.com</dc:source>
+        <dc:creator>Matthew Inman</dc:creator>
+        <title>For anyone who is struggling</title>
+        <link>http://theoatmeal.com/blog/demodex?no_popup=1</link>
+        <description>&lt;a href=&quot;http://theoatmeal.com/blog/demodex?no_popup=1&quot;&gt;&lt;img width=&quot;600&quot; src=&quot;https://s3.amazonaws.com/theoatmeal-img/thumbnails/demodex_big.png&quot; alt=&quot;For anyone who is struggling&quot; class=&quot;border0&quot; /&gt;&lt;/a&gt;&lt;p&gt;This is an animation about Demodex -- little parasites that live on your face.&lt;/p&gt;&lt;a href=&quot;http://theoatmeal.com/blog/demodex?no_popup=1&quot;&gt;View on my website&lt;/a&gt;&lt;br /&gt;&lt;br /&gt;</description>
+    </item>
+</rdf:RDF>

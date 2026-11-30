@@ -11,7 +11,6 @@ struct SubscriptionDetailView: View {
     @Environment(\.modelContext) private var context
 
     @State private var title = ""
-    @State private var folder = ""
 
     init(subscription: Subscription) {
         self.subscription = subscription
@@ -24,16 +23,14 @@ struct SubscriptionDetailView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink("Articles") {
-                    ArticleTimeline(subscriptions: [subscription], only: subscription.id)
-                        .navigationTitle(subscription.title)
-                }
+                NavigationLink("Articles", value: AppRoute.articles(subscription))
             }
             Section("Name") {
                 TextField("Name", text: $title)
                     .onSubmit(saveTitle)
-                TextField("Folder", text: $folder)
-                    .onSubmit(saveFolder)
+            }
+            Section {
+                FolderPicker(folder: folder)
             }
             Section {
                 Picker("Save for Offline", selection: cacheMode) {
@@ -65,11 +62,9 @@ struct SubscriptionDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             title = subscription.title
-            folder = subscription.folder ?? ""
         }
         .onDisappear {
             saveTitle()
-            saveFolder()
         }
     }
 
@@ -100,12 +95,16 @@ struct SubscriptionDetailView: View {
         try? context.save()
     }
 
-    private func saveFolder() {
-        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
-        let value: String? = trimmed.isEmpty ? nil : trimmed
-        guard value != subscription.folder else { return }
-        subscription.folder = value
-        subscription.modifiedAt = .now
-        try? context.save()
+    /// Saves as soon as a folder is picked, bumping modifiedAt so it syncs.
+    private var folder: Binding<String?> {
+        Binding(
+            get: { subscription.folder },
+            set: { value in
+                guard value != subscription.folder else { return }
+                subscription.folder = value
+                subscription.modifiedAt = .now
+                try? context.save()
+            }
+        )
     }
 }

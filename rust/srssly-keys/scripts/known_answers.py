@@ -58,9 +58,13 @@ def labeled_expand(prk, label, info, length, suite=SUITE):
     return out[:length]
 
 
-ikm = hkdf(b"srssly/v1/passkey-kem", results["prf"], b"x25519", 32)
-sk = labeled_expand(labeled_extract(b"", b"dkp_prk", ikm), b"sk", b"", 32)
-passkey_sk = X25519PrivateKey.from_private_bytes(sk)
+def passkey_key_pair(prf):
+    ikm = hkdf(b"srssly/v1/passkey-kem", prf, b"x25519", 32)
+    sk = labeled_expand(labeled_extract(b"", b"dkp_prk", ikm), b"sk", b"", 32)
+    return X25519PrivateKey.from_private_bytes(sk)
+
+
+passkey_sk = passkey_key_pair(results["prf"])
 results["passkey_public"] = raw(passkey_sk.public_key())
 
 # RFC 9180 base-mode open (DHKEM X25519, HKDF-SHA256, AES-256-GCM) of the
@@ -114,6 +118,23 @@ results["binding"] = H(
         results["passkey_public"],
     ),
 )
+# The recovery key (recovery.rs) stands in for a PRF output; its slot's
+# binding (account.rs) has a label of its own and no credential hash.
+recovery_prf = hkdf(b"srssly/v4/recovery-key", bytes(range(0x40, 0x60)), b"prf", 32)
+results["recovery_prf"] = recovery_prf
+results["recovery_public"] = raw(passkey_key_pair(recovery_prf).public_key())
+results["recovery_binding"] = H(
+    hkdf(b"srssly/v1/passkey-kem", recovery_prf, b"binding-mac", 32),
+    transcript(
+        b"srssly/v4/recovery-binding",
+        acct,
+        (0).to_bytes(4, "big"),
+        key_check0,
+        raw(auth0.public_key()),
+        raw(record0.public_key()),
+        results["recovery_public"],
+    ),
+)
 # Epoch links are signed by the previous epoch's record key, not its auth key.
 key_check1, auth1, record1 = epoch_values(bytes(range(1, 33)))
 results["link_signature"] = record0.sign(
@@ -142,6 +163,9 @@ EXPECTED = {
     "binding": "b0a1c7c129c5b92c2236d1cdc7c0b0d358e6be5df316dde7b65eaab0114d1fab",
     "link_signature": "82b9ee112d049cd2de6c9b354a838ac9a0ad1db9be09a5f75ccec15f68961ed0103a873418d8369b795e6c041b3ae9be25560c6ce051fcefc825822f259b200e",
     "relay_auth_signature": "b7c2ef0b393ecc7eacd8830aeaf0be382b966cb6b6c9c7a130a92b7fe4503014d98a171d75182b3ea7b8e6f292320bfd3014b2de42784cb6bf9cfc2fc5e7a70a",
+    "recovery_prf": "d393d5b0bc63b4294bd9331750a9d9c65b39a105c89238e18370fbf0471cb83d",
+    "recovery_public": "b127f32765d2ec7174795f40c6e9ae5ed69cd2429cbcf4dd7404e34a483a632e",
+    "recovery_binding": "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
     "ctap_salt": "09cfa2c104ea19b7a59f9472b2b6fd18194db1b560fa3bff1add23bfdd921a42",
 }
 
