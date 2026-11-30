@@ -229,3 +229,67 @@ import Testing
         #expect(!FeedDiscovery.looksLikeHTML(Data(#"<?xml version="1.0"?><rss>"#.utf8)))
     }
 }
+
+/// Cyanide & Happiness: the comic is only an enclosure; the item's text is
+/// one line. Saved from https://explosm.net/rss.xml on 2026-11-28.
+@Suite struct CyanideAndHappinessFeedTests {
+    @Test func comicIsAnImageEnclosure() throws {
+        let feed = try FeedParser.parse(try Fixture.data("explosm-rss.xml"))
+        let item = try #require(feed.items.first)
+        #expect(item.summaryHTML == "New Cyanide and Happiness Comic")
+        #expect(item.imageEnclosures == [URL(string: "https://static.explosm.net/2026/11/27125130/smell-this.png")!])
+        #expect(feed.items.allSatisfy { $0.imageEnclosures.count == 1 })
+        #expect(CacheModeDetector.detect(feed.items) == .feedContent, "the feed carries the comic")
+    }
+
+    @Test func onlyImageEnclosuresCount() {
+        let item = ParsedItem(enclosures: [
+            Enclosure(url: URL(string: "https://x/a.mp3")!, mimeType: "audio/mpeg"),
+            Enclosure(url: URL(string: "https://x/c.png")!, mimeType: "IMAGE/PNG"),
+            Enclosure(url: URL(string: "https://x/unknown")!),
+        ])
+        #expect(item.imageEnclosures == [URL(string: "https://x/c.png")!])
+    }
+}
+
+/// Google Alerts: titles are `type="html"`, escaped twice, with the search
+/// terms in `<b>`. Saved from John's "clementine player" alert on
+/// 2026-11-29, with the account and alert IDs zeroed.
+@Suite struct GoogleAlertsFeedTests {
+    @Test func titlesArePlainText() throws {
+        let feed = try FeedParser.parse(try Fixture.data("googlealerts-feed.xml"))
+        #expect(feed.title == "Google Alert - clementine player")
+        #expect(feed.items.map(\.title) == [
+            "Claudia Schiffer's daughter Clementine leads debutantes making glittering society debut at ...",
+            "Carolina Herrera's granddaughter Olimpia Baez-Herrera makes high society debut in Paris",
+        ])
+    }
+}
+
+@Suite struct FeedTitleTests {
+    private func itemTitle(_ xml: String) throws -> String? {
+        try FeedParser.parse(Data(xml.utf8)).items.first?.title
+    }
+
+    @Test func rssTitleEntitiesAreDecoded() throws {
+        let title = try itemTitle("""
+        <rss version="2.0"><channel><title>T</title>
+          <item><title>It&amp;#8217;s &amp;lt;3 &lt;i&gt;here&lt;/i&gt; &amp;amp;  there</title></item>
+        </channel></rss>
+        """)
+        #expect(title == "It\u{2019}s <3 here & there")
+    }
+
+    @Test func atomTextTitleIsLeftAlone() throws {
+        let title = try itemTitle("""
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+          <entry><title>Why &lt;b&gt; beats &amp;amp;</title></entry>
+        </feed>
+        """)
+        #expect(title == "Why <b> beats &amp;")
+    }
+
+    @Test func plainTitlesSkipTheParser() {
+        #expect(HTMLText.plain("Orbital  Mechanics") == "Orbital  Mechanics")
+    }
+}

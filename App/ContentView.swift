@@ -2,6 +2,14 @@ import SrsslyStore
 import SwiftData
 import SwiftUI
 
+/// Screens pushed by value. Every push in this stack must be by value: a
+/// value pushed from a screen opened by `NavigationLink { view }` lands
+/// underneath that screen, so the tap seems to reopen it.
+enum AppRoute: Hashable {
+    case subscriptions
+    case articles(Subscription)
+}
+
 struct ContentView: View {
     // @Query reads synchronously from the local store, so the first frame
     // already has content. Nothing here waits on the network.
@@ -32,11 +40,19 @@ struct ContentView: View {
             // Registered once here, for the timeline and per-feed lists.
             .navigationDestination(for: ReaderRoute.self) { ArticlePager(route: $0, subscriptions: subscriptions) }
             .navigationDestination(for: Subscription.self) { SubscriptionDetailView(subscription: $0) }
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .subscriptions:
+                    SubscriptionsView()
+                case .articles(let sub):
+                    ArticleTimeline(subscriptions: [sub], only: sub.id).navigationTitle(sub.title)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { AddFeedsButton() }
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                    NavigationLink { SubscriptionsView() } label: {
+                    NavigationLink(value: AppRoute.subscriptions) {
                         Label("Subscriptions", systemImage: "list.bullet")
                     }
                 }

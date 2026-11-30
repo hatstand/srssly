@@ -84,7 +84,7 @@ public actor FeedRefresher: ModelActor {
         for sub in subscriptions {
             guard let url = sub.feedURL else { continue }
             let state = states[sub.id]
-            if !force, !policy.isDue(
+            if !force, !Self.awaitsHTTPSUpgrade(url, lastError: state?.lastError), !policy.isDue(
                 lastAttempt: state?.lastAttemptAt, consecutiveFailures: state?.consecutiveFailures ?? 0,
                 latestItem: state?.latestItemAt, now: now
             ) { continue }
@@ -116,6 +116,14 @@ public actor FeedRefresher: ModelActor {
         }
         log.notice("Refreshed \(summary.attempted) feeds: \(summary.updated) updated, \(summary.unchanged) unchanged, \(summary.failed) failed, \(summary.newArticles) new articles")
         return summary
+    }
+
+    /// A plain http feed that hasn't been tried over https yet: it failed
+    /// App Transport Security in a build without the upgrade, and may be
+    /// backed off for up to a day. Once fetched, it is either on https or
+    /// failed with `httpsFailed`, and the usual schedule applies.
+    static func awaitsHTTPSUpgrade(_ url: URL, lastError: String?) -> Bool {
+        url.scheme?.lowercased() == "http" && !(lastError?.hasPrefix("httpsFailed(") ?? false)
     }
 
     private func fetchAll(_ jobs: [(UUID, FetchRequest)]) async -> [(UUID, Result<FetchResult, FetchError>)] {
@@ -214,6 +222,12 @@ public actor FeedRefresher: ModelActor {
                 if article.title != title { article.title = title }
                 if article.summaryHTML != item.summaryHTML { article.summaryHTML = item.summaryHTML }
                 if article.contentHTML != item.contentHTML { article.contentHTML = item.contentHTML }
+                if article.imageEnclosures != item.imageEnclosures {
+                    article.imageEnclosures = item.imageEnclosures
+                    // Cache again, to save the new images.
+                    article.offlineCachedAt = nil
+                    article.offlineAttempts = 0
+                }
                 if let date = item.date, article.publishedAt != date { article.publishedAt = date }
             } else {
                 modelContext.insert(Article(
@@ -221,7 +235,8 @@ public actor FeedRefresher: ModelActor {
                     author: item.author,
                     // Undated items sort by when we first saw them.
                     publishedAt: min(item.date ?? now, now),
-                    summaryHTML: item.summaryHTML, contentHTML: item.contentHTML, fetchedAt: now
+                    summaryHTML: item.summaryHTML, contentHTML: item.contentHTML,
+                    imageEnclosures: item.imageEnclosures, fetchedAt: now
                 ))
                 inserted += 1
             }

@@ -25,8 +25,30 @@ public enum ArticleExtractor {
     /// page is probably a teaser, a paywall or a single-page app shell).
     public static let minimumTextLength = 250
 
+    /// Visible characters in a post's feed entry below which it counts as a
+    /// picture post (a comic whose entry is just "New comic!").
+    public static let picturePostTextLength = 100
+
+    /// Share of a page's pictures that one element must hold to be where
+    /// the comic is.
+    static let pictureShare = 2.0 / 3
+
+    /// Whether a post whose feed entry is `feedHTML` is mostly pictures.
+    public static func isPicturePost(feedHTML: String?) -> Bool {
+        HTMLResources.visibleTextLength(feedHTML ?? "") < picturePostTextLength
+    }
+
     /// The article in `html`, or nil if nothing on the page looks like one.
-    public static func extract(_ html: String, pageURL: URL) -> Article? {
+    /// A page with too little text for an article, such as a comic, gives
+    /// its pictures. With `picturesFirst` (for picture posts), the
+    /// pictures are tried first, so a comic beside a news post gives the
+    /// comic.
+    public static func extract(_ html: String, pageURL: URL, picturesFirst: Bool = false) -> Article? {
+        if picturesFirst, let article = pictures(html, pageURL: pageURL) { return article }
+        return text(html, pageURL: pageURL) ?? pictures(html, pageURL: pageURL)
+    }
+
+    private static func text(_ html: String, pageURL: URL) -> Article? {
         guard let doc = try? SwiftSoup.parse(html, pageURL.absoluteString), let body = doc.body() else { return nil }
         do {
             let title = pageTitle(doc)
@@ -55,6 +77,47 @@ public enum ArticleExtractor {
     /// whole web page.
     public static func fragment(fromSavedPage page: String) -> String? {
         page.hasPrefix(marker) ? String(page.dropFirst(marker.count)) : nil
+    }
+
+    /// The pictures of the element holding most of the page's pictures,
+    /// with any text among them: Penny Arcade's panels, The Oatmeal's strip.
+    private static func pictures(_ html: String, pageURL: URL) -> Article? {
+        guard let doc = try? SwiftSoup.parse(html, pageURL.absoluteString), let body = doc.body() else { return nil }
+        do {
+            try removeChrome(body)
+            let images = try body.select("img").array().filter { isPicture($0, base: pageURL) }
+            guard !images.isEmpty else { return nil }
+            var counts: [ObjectIdentifier: Int] = [:]
+            for image in images {
+                for e in ancestors(of: image) { counts[ObjectIdentifier(e), default: 0] += 1 }
+            }
+            // Down to the deepest element that still holds enough of them.
+            let needed = Int((Double(images.count) * pictureShare).rounded(.up))
+            var top: Element = body
+            while let child = top.children().array().first(where: { counts[ObjectIdentifier($0), default: 0] >= needed }) {
+                top = child
+            }
+            let content = try doc.createElement("div")
+            try content.appendChild(top)
+            for img in try content.select("img").array() where !isPicture(img, base: pageURL) { try img.remove() }
+            let title = pageTitle(doc)
+            try clean(content, title: title)
+            try absolutize(content, base: pageURL)
+            guard try !content.select("img").isEmpty() else { return nil }
+            return Article(html: try content.html(), title: title)
+        } catch {
+            return nil
+        }
+    }
+
+    /// An image that could be the content: not a thumbnail, logo, avatar
+    /// or icon, nor declared small.
+    private static func isPicture(_ img: Element, base: URL) -> Bool {
+        let attr = { (name: String) -> String? in img.hasAttr(name) ? try? img.attr(name) : nil }
+        guard let url = HTMLResources.imageURL(attr, base: base), !CacheModeDetector.isThumbnail(url) else { return false }
+        let path = url.path.lowercased()
+        if ["logo", "avatar", "icon", "sprite", "spacer"].contains(where: path.contains) { return false }
+        return !["width", "height"].contains { attr($0).flatMap { Int($0) }.map { $0 < 150 } ?? false }
     }
 
     // MARK: - Finding the article
