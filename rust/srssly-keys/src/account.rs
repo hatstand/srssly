@@ -578,6 +578,15 @@ impl AccountKeys {
     /// Needs the unlocked root secret.
     pub fn set_recovery_key(&mut self, root: &RootSecret) -> Result<RecoveryKey> {
         self.verify_signed(root)?;
+        self.revision = self.next_revision()?;
+        let key = self.seal_new_recovery_key(root)?;
+        self.sign(root);
+        Ok(key)
+    }
+
+    /// Makes a recovery key and puts a slot for it, sealing `root` and bound
+    /// at the current epoch, in place of any earlier one. Doesn't sign.
+    fn seal_new_recovery_key(&mut self, root: &RootSecret) -> Result<RecoveryKey> {
         let key = RecoveryKey::generate();
         let prf = key.prf();
         let wrapped = WrappedSecret::seal(
@@ -587,7 +596,6 @@ impl AccountKeys {
             self.epoch,
             &recovery_slot_id(),
         )?;
-        self.revision = self.next_revision()?;
         let mut slot = RecoverySlot {
             lookup_id: key.lookup_id(),
             wrapped,
@@ -598,7 +606,6 @@ impl AccountKeys {
         };
         slot.binding = self.bind(&prf, |l| recovery_binding_bytes(&self.account_id, l, &slot));
         self.recovery = Some(slot);
-        self.sign(root);
         Ok(key)
     }
 
@@ -635,7 +642,8 @@ impl AccountKeys {
     /// under the new keys.
     ///
     /// The recovery key, if there is one, keeps working: the new root is
-    /// sealed to it too.
+    /// sealed to it too. So plain rotation evicts nobody who has seen the
+    /// recovery key; [`remove_and_rotate`](Self::remove_and_rotate) does.
     ///
     /// Rotation does not evict a passkey: the new root is sealed to the same
     /// passkey public keys, and anything that kept a passkey's PRF output
@@ -646,21 +654,32 @@ impl AccountKeys {
     /// could have added its own), register a fresh credential, then call
     /// [`remove_and_rotate`](Self::remove_and_rotate) with every passkey the
     /// device used. Fresh credential first: with one synced passkey, removing
-    /// it first would leave none. Then call
-    /// [`set_recovery_key`](Self::set_recovery_key): the device held the root,
-    /// so it could have put in a recovery key of its own, which rotation
-    /// would re-seal to like any other.
+    /// it first would leave none.
     pub fn rotate(&mut self, current: &RootSecret) -> Result<RootSecret> {
-        self.remove_and_rotate(current, &[])
+        Ok(self.rotate_with(current, &[], false)?.0)
     }
 
     /// Removes `remove` and rotates, in one signed change, so the removed
     /// passkeys never receive the new root. Refuses to remove every passkey.
+    ///
+    /// If the account has a recovery key, this replaces it in the same change
+    /// and returns the new one to show the user: the device being evicted
+    /// held the root, so it could have put in a recovery key of its own, and
+    /// may have seen the user's. That also retires the old lookup ID.
     pub fn remove_and_rotate(
         &mut self,
         current: &RootSecret,
         remove: &[CredentialIdHash],
-    ) -> Result<RootSecret> {
+    ) -> Result<(RootSecret, Option<RecoveryKey>)> {
+        self.rotate_with(current, remove, true)
+    }
+
+    fn rotate_with(
+        &mut self,
+        current: &RootSecret,
+        remove: &[CredentialIdHash],
+        replace_recovery_key: bool,
+    ) -> Result<(RootSecret, Option<RecoveryKey>)> {
         // Only entries a root holder signed get the new secret.
         self.verify_signed(current)?;
         if remove.iter().any(|h| self.find(h).is_none()) {
@@ -698,7 +717,10 @@ impl AccountKeys {
                 ..p.clone()
             });
         }
-        if let Some(slot) = &self.recovery {
+        let mut recovery_key = None;
+        if self.recovery.is_some() && replace_recovery_key {
+            recovery_key = Some(next.seal_new_recovery_key(&root)?);
+        } else if let Some(slot) = &self.recovery {
             let wrapped = WrappedSecret::seal(
                 &root,
                 &slot.wrapped.public_key,
@@ -714,7 +736,7 @@ impl AccountKeys {
         }
         next.sign(&root);
         *self = next;
-        Ok(root)
+        Ok((root, recovery_key))
     }
 
     /// The revision for the next change. The relay controls the stored value,
@@ -1247,7 +1269,8 @@ mod tests {
         );
 
         let revision = keys.revision;
-        let new = keys.remove_and_rotate(&root, &[b_hash, c_hash]).unwrap();
+        let (new, no_recovery_key) = keys.remove_and_rotate(&root, &[b_hash, c_hash]).unwrap();
+        assert!(no_recovery_key.is_none());
         assert_eq!(keys.revision, revision + 1);
         assert_eq!(keys.unlock(&a).unwrap(), new);
         assert_eq!(
@@ -1256,12 +1279,12 @@ mod tests {
         );
         let a_hash = CredentialIdHash::of(a.credential_id());
         assert_eq!(
-            keys.remove_and_rotate(&new, &[a_hash]),
-            Err(Error::LastPasskey)
+            keys.remove_and_rotate(&new, &[a_hash]).err(),
+            Some(Error::LastPasskey)
         );
         assert_eq!(
-            keys.remove_and_rotate(&new, &[b_hash]),
-            Err(Error::UnknownPasskey)
+            keys.remove_and_rotate(&new, &[b_hash]).err(),
+            Some(Error::UnknownPasskey)
         );
         assert_eq!(AccountKeys::from_json(&keys.to_json()).unwrap(), keys);
     }
@@ -1287,11 +1310,33 @@ mod tests {
             root = keys.rotate(&root).unwrap();
             assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
         }
-        let b_hash = CredentialIdHash::of(b.credential_id());
-        root = keys.remove_and_rotate(&root, &[b_hash]).unwrap();
         let back = AccountKeys::from_json(&keys.to_json()).unwrap();
         assert_eq!(back.unlock_with_recovery_key(&recovery).unwrap(), root);
         assert_eq!(back.recovery.as_ref().unwrap().binding.epoch, 0);
+    }
+
+    /// Fable's sync-design finding: the compromise path must not keep a
+    /// recovery key the evicted device could know.
+    #[test]
+    fn remove_and_rotate_replaces_the_recovery_key() {
+        let a = SoftPasskey::generate();
+        let b = SoftPasskey::generate();
+        let (mut keys, root) = AccountKeys::create(&a, "a").unwrap();
+        keys.add_passkey(&root, &b, "b").unwrap();
+        let old = keys.set_recovery_key(&root).unwrap();
+        let revision = keys.revision;
+        let b_hash = CredentialIdHash::of(b.credential_id());
+        let (root, new) = keys.remove_and_rotate(&root, &[b_hash]).unwrap();
+        let new = new.unwrap();
+        assert_eq!(keys.revision, revision + 1);
+        let back = AccountKeys::from_json(&keys.to_json()).unwrap();
+        assert_eq!(back.unlock_with_recovery_key(&new).unwrap(), root);
+        assert_eq!(
+            back.unlock_with_recovery_key(&old),
+            Err(Error::WrongRecoveryKey)
+        );
+        let slot = back.recovery.unwrap();
+        assert_eq!((slot.lookup_id, slot.binding.epoch), (new.lookup_id(), 1));
     }
 
     /// The relay indexes the slot's lookup ID; it's signed like the rest.
