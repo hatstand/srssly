@@ -5,6 +5,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -36,13 +37,15 @@ impl TestRelay {
             database: ":memory:".into(),
             registration: Registration::Open,
             quota: Default::default(),
+            trusted_proxies: Vec::new(),
         };
         f(&mut config);
         let mut relay =
             Arc::into_inner(Relay::new(config, Store::open_in_memory().unwrap())).unwrap();
         relay.now = || NOW;
         let relay = Arc::new(relay);
-        let app = router(relay.clone());
+        let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1234));
+        let app = router(relay.clone()).layer(MockConnectInfo(peer));
         Self { relay, app }
     }
 

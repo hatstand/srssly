@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use ipnet::IpNet;
+
 /// The relay's settings, read from the environment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -15,6 +17,9 @@ pub struct Config {
     /// `SRSSLY_REGISTRATION`: `open` or `closed` (the default).
     pub registration: Registration,
     pub quota: Quota,
+    /// `SRSSLY_TRUSTED_PROXIES`: comma-separated addresses or networks
+    /// (`172.18.0.0/16`) whose `X-Forwarded-For` names the client.
+    pub trusted_proxies: Vec<IpNet>,
 }
 
 /// What one account may store.
@@ -66,12 +71,25 @@ impl Config {
             Some("closed") | None => Registration::Closed,
             Some(other) => return Err(format!("SRSSLY_REGISTRATION: unknown mode {other}")),
         };
+        let mut trusted_proxies = Vec::new();
+        for p in var("SRSSLY_TRUSTED_PROXIES")
+            .iter()
+            .flat_map(|v| v.split(','))
+        {
+            let p = p.trim();
+            let net = p
+                .parse()
+                .or_else(|_| p.parse::<std::net::IpAddr>().map(IpNet::from));
+            trusted_proxies
+                .push(net.map_err(|_| format!("SRSSLY_TRUSTED_PROXIES: bad entry {p}"))?);
+        }
         Ok(Self {
             listen,
             origin,
             database: database.into(),
             registration,
             quota: Quota::default(),
+            trusted_proxies,
         })
     }
 }
@@ -92,6 +110,16 @@ mod tests {
         assert_eq!(config.listen, "0.0.0.0:8080".parse().unwrap());
         assert_eq!(config.database, PathBuf::from("srssly-relay.db"));
         assert_eq!(config.registration, Registration::Closed);
+        assert_eq!(config.trusted_proxies, []);
+        let proxies = [
+            ("SRSSLY_ORIGIN", "https://srssly.example"),
+            ("SRSSLY_TRUSTED_PROXIES", "172.18.0.0/16, ::1"),
+        ];
+        let proxies = parse(&proxies).unwrap().trusted_proxies;
+        assert_eq!(
+            proxies,
+            ["172.18.0.0/16".parse().unwrap(), "::1/128".parse().unwrap()]
+        );
     }
 
     #[test]
