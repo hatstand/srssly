@@ -348,6 +348,20 @@ impl AccountKeys {
         Ok(self.known_epoch())
     }
 
+    /// Checks that the record vouches for itself: an intact epoch chain from
+    /// an unsigned first link, ending at the record key that signs the
+    /// record. That proves whoever made it holds the current root, not whose
+    /// account it is: a relay uses it to accept a new account (at any
+    /// epoch, so an account can move between relays). A device has a root
+    /// or a [`KnownEpoch`] and uses [`verify`](Self::verify) or
+    /// [`verify_successor`](Self::verify_successor) instead. Returns the
+    /// record's [`KnownEpoch`] for checking later updates.
+    pub fn verify_self_signed(&self) -> Result<KnownEpoch> {
+        self.verify_chain()?;
+        self.verify_signature_by(&self.record_public_key)?;
+        Ok(self.known_epoch())
+    }
+
     /// Checks the whole record with the current root secret: that `root` is
     /// current, that the epoch chain is intact and that the record is signed
     /// by the record key derived from `root`. Until this passes, nothing in a
@@ -395,7 +409,7 @@ impl AccountKeys {
     ) -> Result<()> {
         self.verify_signed(root)?;
         let credential_id_hash = CredentialIdHash::of(credential_id);
-        if self.find(&credential_id_hash).is_some() {
+        if self.find(&credential_id_hash).is_some() || credential_id_hash == recovery_slot_id() {
             return Err(Error::DuplicatePasskey);
         }
         if label.len() > MAX_LABEL_BYTES {
@@ -750,6 +764,9 @@ impl AccountKeys {
             return Err(Error::Malformed("no passkeys"));
         }
         for (i, p) in self.passkeys.iter().enumerate() {
+            if p.credential_id_hash == recovery_slot_id() {
+                return Err(Error::Malformed("reserved credential hash"));
+            }
             if self.passkeys[..i]
                 .iter()
                 .any(|q| q.credential_id_hash == p.credential_id_hash)
@@ -969,6 +986,44 @@ mod tests {
         let mut long = keys.clone();
         long.passkeys[0].wrapped.ciphertext.push(0);
         assert_eq!(parse(&long), Err(Error::Malformed("wrapped secret")));
+        let mut reserved = keys.clone();
+        reserved.passkeys[0].credential_id_hash = recovery_slot_id();
+        assert_eq!(
+            parse(&reserved),
+            Err(Error::Malformed("reserved credential hash"))
+        );
+    }
+
+    #[test]
+    fn the_recovery_slots_credential_hash_cant_be_a_passkey() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let prf = crate::passkey::tests::test_prf(4);
+        assert_eq!(
+            keys.add_passkey_with_prf(&root, b"srssly/v4/recovery-key", &prf, "x"),
+            Err(Error::DuplicatePasskey)
+        );
+    }
+
+    /// What a relay checks before creating an account.
+    #[test]
+    fn self_signed_records_verify_at_any_epoch() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        assert_eq!(keys.verify_self_signed(), keys.verify(&root));
+        keys.rotate(&root).unwrap();
+        let known = keys.verify_self_signed().unwrap();
+        assert_eq!((known.epoch, known.revision), (1, keys.revision));
+
+        let mut relabelled = keys.clone();
+        relabelled.passkeys[0].label = "relay's".into();
+        assert_eq!(relabelled.verify_self_signed(), Err(Error::Tampered));
+
+        // Re-signed by another root: the chain no longer ends at its key.
+        let other = RootSecret::generate();
+        let mut forged = keys.clone();
+        let derived = other.derive(&keys.account_id);
+        forged.record_public_key = derived.record_public_key();
+        forged.sign(&other);
+        assert!(forged.verify_self_signed().is_err());
     }
 
     /// Fresh review finding 6: records from the relay are bounded.
