@@ -24,6 +24,7 @@ mod b64;
 mod error;
 mod keys;
 mod passkey;
+mod request;
 mod transcript;
 
 // Keep `crate::recovery` and `crate::wrap` as short paths inside the crate.
@@ -43,6 +44,7 @@ pub use passkey::{
     CredentialIdHash, PRF_INPUT, PasskeyKeyPair, PrfAuthenticator, PrfOutput, ctap_hmac_secret_salt,
 };
 pub use recovery::RecoveryKey;
+pub use request::RelayRequest;
 pub use wrap::WrappedSecret;
 /// Format version of every serialized structure in this crate.
 pub const FORMAT_VERSION: u32 = 4;

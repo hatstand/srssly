@@ -151,6 +151,23 @@ results["link_signature"] = record0.sign(
 # A relay request signature (keys.rs): by the auth key, under its own label.
 results["relay_auth_signature"] = auth0.sign(transcript(b"srssly/v3/relay-auth", b"challenge"))
 
+# A full relay request signature (request.rs, docs/sync-protocol.md).
+results["request_signature"] = auth0.sign(
+    transcript(
+        b"srssly/v3/relay-auth",
+        transcript(
+            b"srssly/v4/request",
+            b"POST",
+            b"https://srssly.purplehatstands.com",
+            b"/v1/records",
+            acct,
+            (1_800_000_000).to_bytes(8, "big"),
+            bytes([5] * 16),
+            hashlib.sha256(b"{}").digest(),
+        ),
+    )
+)
+
 # The same values are pinned in the Rust tests.
 EXPECTED = {
     "key_check": "7d745637d079f47074bfa7e55b88b32e",
@@ -166,6 +183,7 @@ EXPECTED = {
     "recovery_prf": "d393d5b0bc63b4294bd9331750a9d9c65b39a105c89238e18370fbf0471cb83d",
     "recovery_public": "b127f32765d2ec7174795f40c6e9ae5ed69cd2429cbcf4dd7404e34a483a632e",
     "recovery_binding": "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
+    "request_signature": "6835867ed8181b2b24125afb31a55ac980b07a30eccae821eee8ea249e2f36d2486215d10e41fb7bf1997ebd5ffc56102bd6fe633fff3f7a81b60da1c37f9804",
     "ctap_salt": "09cfa2c104ea19b7a59f9472b2b6fd18194db1b560fa3bff1add23bfdd921a42",
 }
 
