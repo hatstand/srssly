@@ -1,0 +1,8 @@
+/* Last item in the list of feeds, counting the feeds not named */
+"%lld more" = "%lld more";
+
+/* Alert body; the argument is a list of feed names, like “xkcd, SMBC and 2 more” */
+"From %@" = "From %@";
+
+/* Stands in for a feed with no title */
+"Untitled feed" = "Untitled feed";
