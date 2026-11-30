@@ -42,6 +42,10 @@ struct ArticleTimeline: View {
     /// appears, on pull to refresh, on changing the filter, after Mark All as
     /// Read, from the menu's Hide Read, and on leaving the app.
     @State private var hiddenRead: Set<String>?
+    /// The latest refresh's progress, from any refresh; only shown while
+    /// pull to refresh runs, and for a moment after.
+    @State private var refreshProgress: RefreshProgress?
+    @State private var showsRefreshStatus = false
 
     init(subscriptions: [Subscription], only subscriptionID: UUID? = nil) {
         self.subscriptions = subscriptions
@@ -94,9 +98,31 @@ struct ArticleTimeline: View {
         }
         .listStyle(.plain)
         .refreshable {
+            refreshProgress = nil
+            showsRefreshStatus = true
             await refresher?.refresh(force: true)
+            // Nothing to fetch, so no progress to show.
+            if refreshProgress == nil { showsRefreshStatus = false }
             settle()
         }
+        .task {
+            guard let refresher else { return }
+            for await progress in await refresher.progressUpdates() {
+                refreshProgress = progress
+            }
+        }
+        .task(id: refreshProgress?.isFinished == true) {
+            guard refreshProgress?.isFinished == true else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { showsRefreshStatus = false }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if showsRefreshStatus, let refreshProgress {
+                RefreshStatusBar(progress: refreshProgress)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.default, value: showsRefreshStatus)
         .onAppear { if hiddenRead == nil { settle() } }
         .onChange(of: filter) { settle() }
         .onChange(of: scenePhase) { _, phase in
