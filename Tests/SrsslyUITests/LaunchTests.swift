@@ -110,9 +110,12 @@ final class LaunchTests: XCTestCase {
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.swipeLeft()
-        app.buttons["Star"].firstMatch.tap()
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Starred"].firstMatch.tap()
+        // Each button appears only once the swipe or menu animation has run.
+        for name in ["Star", "Filter", "Starred"] {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5), name)
+            button.tap()
+        }
 
         let starred = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
