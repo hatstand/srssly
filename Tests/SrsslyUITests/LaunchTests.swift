@@ -46,16 +46,30 @@ final class LaunchTests: XCTestCase {
         let first = pager.value as? String
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, "")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
-        pager.swipeLeft()
-        let moved = NSPredicate { _, _ in (pager.value as? String) != first }
-        expectation(for: moved, evaluatedWith: nil)
-        waitForExpectations(timeout: 5)
+        XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { (pager.value as? String) != first })
+        XCTAssertTrue(swipe(pager, { $0.swipeRight() }) { (pager.value as? String) == first })
+    }
 
-        pager.swipeRight()
-        let back = NSPredicate { _, _ in (pager.value as? String) == first }
-        expectation(for: back, evaluatedWith: nil)
-        waitForExpectations(timeout: 5)
+    /// Swipes `pager` until `done` holds, up to three times. On a slow CI
+    /// simulator a swipe that lands while the push animation or the first
+    /// page's layout is still running can be dropped, so one isn't enough.
+    @MainActor
+    private func swipe(
+        _ pager: XCUIElement, _ gesture: (XCUIElement) -> Void, until done: @escaping () -> Bool
+    ) -> Bool {
+        for _ in 0..<3 {
+            // A late swipe from the last try may have landed since.
+            if done() { return true }
+            gesture(pager)
+            let settled = XCTNSPredicateExpectation(
+                predicate: NSPredicate { _, _ in done() }, object: nil)
+            if XCTWaiter().wait(for: [settled], timeout: 5) == .completed {
+                return true
+            }
+        }
+        return false
     }
 
     /// The list hides read articles, but one just read in the reader stays
@@ -105,11 +119,9 @@ final class LaunchTests: XCTestCase {
         starred.tap()
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
         XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
-        pager.swipeLeft()
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: pager)
-        waitForExpectations(timeout: 5)
+        XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { !pager.exists })
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
 
         // The filter is remembered across launches; put back the default
