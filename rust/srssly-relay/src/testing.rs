@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use http_body_util::BodyExt as _;
-use srssly_keys::{AccountId, RelayRequest, RootSecret};
+use srssly_keys::{AccountId, AccountKeys, RelayRequest, RootSecret, SoftPasskey};
 use tower::ServiceExt as _;
 
 use crate::{Config, Registration, Relay, Store, router};
@@ -37,6 +37,15 @@ impl TestRelay {
         let relay = Arc::new(relay);
         let app = router(relay.clone());
         Self { relay, app }
+    }
+
+    /// A new account, created on this relay.
+    pub async fn account(&self) -> (AccountKeys, RootSecret) {
+        let (keys, root) = AccountKeys::create(&SoftPasskey::generate(), "phone").unwrap();
+        let body = format!(r#"{{"keys": {}}}"#, keys.to_json());
+        let request = self.signed("POST", "/v1/accounts", &keys.account_id, &root, &body);
+        assert_eq!(send(&self.app, request).await.0, StatusCode::CREATED);
+        (keys, root)
     }
 
     /// A request signed by `root`'s auth key for `account`, with a fresh nonce.
