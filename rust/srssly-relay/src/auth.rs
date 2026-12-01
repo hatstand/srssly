@@ -3,6 +3,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::{FromRequest, Request};
@@ -14,10 +15,10 @@ use srssly_keys::{AccountId, AuthPublicKey, KnownEpoch, RelayRequest};
 use crate::limits::Bucket;
 use crate::{ApiError, Relay};
 
-/// How far `Srssly-Time` may be from the relay's clock, in seconds.
-pub const MAX_SKEW: u64 = 60;
-/// How long a nonce is remembered, in seconds: longer than the whole window.
-const NONCE_TTL: u64 = 120;
+/// How far `Srssly-Time` may be from the relay's clock.
+pub const MAX_SKEW: Duration = Duration::from_secs(60);
+/// How long a nonce is remembered: longer than the whole window.
+const NONCE_TTL: Duration = Duration::from_secs(120);
 
 /// A request with well-formed signature headers and a time within
 /// [`MAX_SKEW`]. The signature itself isn't checked until
@@ -47,7 +48,7 @@ impl FromRequest<Arc<Relay>> for Signed {
             return Err(ApiError::unauthorized());
         };
         let now = (relay.now)();
-        if now.abs_diff(time) > MAX_SKEW {
+        if now.abs_diff(time) > MAX_SKEW.as_secs() {
             let mut e = ApiError::new(StatusCode::UNAUTHORIZED, "clock_skew", "check your clock");
             e.server_time = Some(now);
             return Err(e);
@@ -125,7 +126,7 @@ fn header_bytes<const N: usize>(headers: &HeaderMap, name: &str) -> Option<[u8; 
     B64.decode(header(headers, name)?).ok()?.try_into().ok()
 }
 
-/// The `(account, nonce)` pairs seen in the last [`NONCE_TTL`] seconds. In
+/// The `(account, nonce)` pairs seen in the last [`NONCE_TTL`]. In
 /// memory only: a restart forgets them, which the protocol allows for.
 #[derive(Default)]
 pub struct NonceCache {
@@ -139,7 +140,7 @@ impl NonceCache {
     /// Records the pair, or returns false if it was already seen.
     fn insert(&mut self, account: [u8; 16], nonce: [u8; 16], now: u64) -> bool {
         while let Some(&(at, key)) = self.by_age.front() {
-            if now.saturating_sub(at) < NONCE_TTL {
+            if now.saturating_sub(at) < NONCE_TTL.as_secs() {
                 break;
             }
             self.seen.remove(&key);
@@ -262,7 +263,7 @@ mod tests {
     async fn refuses_a_time_outside_the_window() {
         let (app, account, key) = setup();
         let late = Req {
-            time: NOW - MAX_SKEW - 1,
+            time: NOW - MAX_SKEW.as_secs() - 1,
             ..REQ
         };
         let (status, json, _) = send(&app, signed(&account, &key, &late)).await;
@@ -270,7 +271,7 @@ mod tests {
         assert_eq!(json["error"], "clock_skew");
         assert_eq!(json["server_time"], NOW);
         let edge = Req {
-            time: NOW + MAX_SKEW,
+            time: NOW + MAX_SKEW.as_secs(),
             ..REQ
         };
         assert_eq!(
@@ -309,8 +310,8 @@ mod tests {
         let mut cache = NonceCache::default();
         assert!(cache.insert([1; 16], [2; 16], 100));
         assert!(cache.insert([3; 16], [2; 16], 100));
-        assert!(!cache.insert([1; 16], [2; 16], 100 + NONCE_TTL - 1));
-        assert!(cache.insert([1; 16], [2; 16], 100 + NONCE_TTL));
+        assert!(!cache.insert([1; 16], [2; 16], 100 + NONCE_TTL.as_secs() - 1));
+        assert!(cache.insert([1; 16], [2; 16], 100 + NONCE_TTL.as_secs()));
         assert_eq!(cache.seen.len(), 1);
     }
 }
