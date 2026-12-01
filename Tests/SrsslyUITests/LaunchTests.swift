@@ -173,10 +173,14 @@ final class LaunchTests: XCTestCase {
         let feedList = app.navigationBars[title]
         XCTAssertTrue(feedList.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["reader-pager"].firstMatch.exists)
+        // The reader stays in the hierarchy until the push animation ends.
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
 
-        feedList.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+        let back = feedList.buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(pager.waitForExistence(timeout: 10))
     }
 
     /// Records launch time. Set a baseline in Xcode (Report navigator) to make
