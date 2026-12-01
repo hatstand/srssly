@@ -12,6 +12,8 @@ pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// Sent with `clock_skew`, so the client can correct its clock.
+    pub server_time: Option<u64>,
 }
 
 impl ApiError {
@@ -20,13 +22,25 @@ impl ApiError {
             status,
             code,
             message: message.into(),
+            server_time: None,
         }
+    }
+
+    pub fn malformed(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "malformed", message)
+    }
+
+    pub fn unauthorized() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "bad signature")
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body = json!({"error": self.code, "message": self.message});
+        let mut body = json!({"error": self.code, "message": self.message});
+        if let Some(t) = self.server_time {
+            body["server_time"] = t.into();
+        }
         (self.status, Json(body)).into_response()
     }
 }

@@ -15,7 +15,7 @@ struct Cli {
 #[tokio::main]
 async fn main() -> ExitCode {
     let config = Cli::parse().config;
-    let _store = match srssly_relay::Store::open(&config.database) {
+    let store = match srssly_relay::Store::open(&config.database) {
         Ok(store) => store,
         Err(e) => {
             eprintln!("srssly-relay: {}: {e}", config.database.display());
@@ -30,7 +30,8 @@ async fn main() -> ExitCode {
         }
     };
     eprintln!("srssly-relay: {} on {}", config.origin, config.listen);
-    let served = axum::serve(listener, srssly_relay::router())
+    let relay = srssly_relay::Relay::new(config, store);
+    let served = axum::serve(listener, srssly_relay::router(relay))
         .with_graceful_shutdown(shutdown())
         .await;
     match served {
