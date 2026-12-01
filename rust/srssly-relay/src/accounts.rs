@@ -17,7 +17,7 @@ use srssly_keys::{AccountId, AccountKeys, KnownEpoch};
 use crate::b64::B64Bytes;
 use crate::limits::{Bucket, ClientIp};
 use crate::store::invite_hash;
-use crate::{ApiError, Registration, Relay, Signed};
+use crate::{ApiError, Authed, Registration, Relay, Signed};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,15 +37,16 @@ pub async fn create(
     ClientIp(ip): ClientIp,
     signed: Signed,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let body: CreateAccount =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+    // The key to check the signature with is in the body.
+    let body: CreateAccount = serde_json::from_slice(signed.unverified_body())
+        .map_err(|e| ApiError::malformed(e.to_string()))?;
     // Stored exactly as received, so clients see the bytes that were signed.
     let json = body.keys.get();
     let keys = AccountKeys::from_json(json)?;
-    if keys.account_id != signed.account {
+    let authed = signed.verify(&relay, &keys.auth_public_key)?;
+    if keys.account_id != *authed.account() {
         return Err(ApiError::unauthorized());
     }
-    signed.verify(&relay, &keys.auth_public_key)?;
     let known = keys.verify_self_signed()?;
     let closed = || {
         ApiError::new(
@@ -112,18 +113,20 @@ pub async fn put_keys(
     let if_match: u64 = if_match
         .and_then(|v| v.trim_matches('"').parse().ok())
         .ok_or_else(|| ApiError::malformed("If-Match must name a revision"))?;
-    let body: PutKeys =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+    // Read unverified to find the keys to check the signature with: the
+    // stored record's, or for a device that only has the new root, the new one's.
+    let body: PutKeys = serde_json::from_slice(signed.unverified_body())
+        .map_err(|e| ApiError::malformed(e.to_string()))?;
     let json = body.keys.get();
     let keys = AccountKeys::from_json(json)?;
-    if keys.account_id != signed.account {
+    if keys.account_id != *signed.unverified_account() {
         return Err(ApiError::unauthorized());
     }
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
     let stored = tx.query_row(
         "SELECT revision, known_epoch FROM accounts WHERE account_id = ?1",
-        [signed.account.as_bytes()],
+        [signed.unverified_account().as_bytes()],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
     );
     let (revision, known) = match stored {
@@ -138,9 +141,10 @@ pub async fn put_keys(
             "internal error",
         )
     })?;
-    if signed.verify(&relay, &known.auth_public_key).is_err() {
-        signed.verify(&relay, &keys.auth_public_key)?;
-    }
+    let authed = match signed.verify(&relay, &known.auth_public_key) {
+        Ok(authed) => authed,
+        Err(_) => signed.verify(&relay, &keys.auth_public_key)?,
+    };
     if sql_int(if_match)? != revision {
         return Err(ApiError::conflict(
             "conflict",
@@ -154,13 +158,13 @@ pub async fn put_keys(
     tx.execute(
         "UPDATE accounts SET keys = ?2, revision = ?3, known_epoch = ?4 WHERE account_id = ?1",
         params![
-            keys.account_id.as_bytes(),
+            authed.account().as_bytes(),
             json,
             sql_int(keys.revision)?,
             serde_json::to_string(&next).expect("KnownEpoch serializes"),
         ],
     )?;
-    index(&tx, &keys.account_id, &keys)?;
+    index(&tx, authed.account(), &keys)?;
     tx.commit()?;
     Ok(Json(json!({"revision": keys.revision})))
 }
@@ -168,12 +172,11 @@ pub async fn put_keys(
 /// `DELETE /v1/account`: the account, its records and its index entries.
 pub async fn delete(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<StatusCode, ApiError> {
-    signed.verify_stored(&relay)?;
     relay.store.conn().execute(
         "DELETE FROM accounts WHERE account_id = ?1",
-        [signed.account.as_bytes()],
+        [authed.account().as_bytes()],
     )?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -190,11 +193,10 @@ pub struct StoredKeys {
 /// `GET /v1/account/keys`.
 pub async fn get_keys(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<StoredKeys>, ApiError> {
-    signed.verify_stored(&relay)?;
     let conn = relay.store.conn();
-    let found = load(&conn, "WHERE account_id = ?1", signed.account.as_bytes())?;
+    let found = load(&conn, "WHERE account_id = ?1", authed.account().as_bytes())?;
     let mut stored = found.ok_or_else(ApiError::unauthorized)?;
     stored.account = None;
     Ok(Json(stored))

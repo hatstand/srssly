@@ -21,17 +21,57 @@ pub const MAX_SKEW: Duration = Duration::from_secs(60);
 const NONCE_TTL: Duration = Duration::from_secs(120);
 
 /// A request with well-formed signature headers and a time within
-/// [`MAX_SKEW`]. The signature itself isn't checked until
-/// [`verify`](Self::verify), since which key to check it with depends on the
-/// route.
+/// [`MAX_SKEW`], whose signature hasn't been checked yet. Its account and
+/// body are only readable through the [`Authed`] that
+/// [`verify`](Self::verify) returns, so a handler can't act on them unchecked.
+/// Routes that check against the stored record's key take [`Authed`] directly.
 pub struct Signed {
-    pub account: AccountId,
+    account: AccountId,
     time: u64,
     nonce: [u8; 16],
     signature: [u8; 64],
     method: String,
     path_and_query: String,
-    pub body: Bytes,
+    body: Bytes,
+}
+
+/// A request whose signature has been checked. Only [`Signed::verify`] makes
+/// one. As an extractor it checks against the stored record's current auth
+/// key; an unknown account is `unauthorized`, like a bad signature.
+pub struct Authed {
+    account: AccountId,
+    body: Bytes,
+}
+
+impl Authed {
+    pub fn account(&self) -> &AccountId {
+        &self.account
+    }
+
+    pub fn body(&self) -> &Bytes {
+        &self.body
+    }
+}
+
+impl FromRequest<Arc<Relay>> for Authed {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, relay: &Arc<Relay>) -> Result<Self, ApiError> {
+        let signed = Signed::from_request(req, relay).await?;
+        let known: Option<String> = relay
+            .store
+            .conn()
+            .query_row(
+                "SELECT known_epoch FROM accounts WHERE account_id = ?1",
+                [signed.account.as_bytes()],
+                |r| r.get(0),
+            )
+            .ok();
+        let known: KnownEpoch = known
+            .and_then(|k| serde_json::from_str(&k).ok())
+            .ok_or_else(ApiError::unauthorized)?;
+        signed.verify(relay, &known.auth_public_key)
+    }
 }
 
 impl FromRequest<Arc<Relay>> for Signed {
@@ -73,8 +113,18 @@ impl FromRequest<Arc<Relay>> for Signed {
 }
 
 impl Signed {
+    /// The account the request claims, for finding the key to check it with.
+    pub fn unverified_account(&self) -> &AccountId {
+        &self.account
+    }
+
+    /// The body, for routes whose key comes from the body itself.
+    pub fn unverified_body(&self) -> &Bytes {
+        &self.body
+    }
+
     /// Checks the signature with `key`, then that the nonce is new.
-    pub fn verify(&self, relay: &Relay, key: &AuthPublicKey) -> Result<(), ApiError> {
+    pub fn verify(&self, relay: &Relay, key: &AuthPublicKey) -> Result<Authed, ApiError> {
         let request = RelayRequest {
             method: &self.method,
             origin: &relay.config.origin,
@@ -96,25 +146,11 @@ impl Signed {
             ));
         }
         drop(nonces);
-        relay.rate_limit(Bucket::Account(*self.account.as_bytes()))
-    }
-
-    /// Checks the signature with the stored record's current auth key.
-    /// An unknown account is `unauthorized`, like a bad signature.
-    pub fn verify_stored(&self, relay: &Relay) -> Result<(), ApiError> {
-        let known: Option<String> = relay
-            .store
-            .conn()
-            .query_row(
-                "SELECT known_epoch FROM accounts WHERE account_id = ?1",
-                [self.account.as_bytes()],
-                |r| r.get(0),
-            )
-            .ok();
-        let known: KnownEpoch = known
-            .and_then(|k| serde_json::from_str(&k).ok())
-            .ok_or_else(ApiError::unauthorized)?;
-        self.verify(relay, &known.auth_public_key)
+        relay.rate_limit(Bucket::Account(*self.account.as_bytes()))?;
+        Ok(Authed {
+            account: self.account,
+            body: self.body.clone(),
+        })
     }
 }
 
@@ -159,7 +195,6 @@ mod tests {
     use super::*;
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::State;
     use axum::routing::post;
     use http_body_util::BodyExt as _;
     use srssly_keys::{AccountKeys, AuthKey, SoftPasskey};
@@ -167,9 +202,8 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000;
 
-    async fn echo(State(relay): State<Arc<Relay>>, signed: Signed) -> Result<Bytes, ApiError> {
-        signed.verify_stored(&relay)?;
-        Ok(signed.body)
+    async fn echo(authed: Authed) -> Bytes {
+        authed.body
     }
 
     /// A relay at [`NOW`] holding one account, and that account's auth key.

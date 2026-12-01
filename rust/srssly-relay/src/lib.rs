@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::routing::{get, post};
 
-pub use auth::Signed;
+pub use auth::{Authed, Signed};
 pub use config::{Config, Quota, Registration};
 pub use error::ApiError;
 pub use store::Store;
@@ -79,6 +79,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
 mod tests {
     use super::*;
     use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
     use axum::http::{Request, StatusCode};
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
@@ -109,5 +110,41 @@ mod tests {
         let request = Request::get("/v1/nope").body(Body::empty()).unwrap();
         let response = router(test_relay()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    /// Every route, and whether it needs a signature. New routes go here
+    /// too, so one that forgets to take `Authed` or `Signed` fails.
+    const ROUTES: &[(&str, &str, bool)] = &[
+        ("GET", "/healthz", false),
+        ("POST", "/v1/accounts", true),
+        ("GET", "/v1/account/keys", true),
+        ("GET", "/v1/passkeys/x", false),
+        ("GET", "/v1/recovery/x", false),
+        ("PUT", "/v1/account/keys", true),
+        ("POST", "/v1/records", true),
+        ("GET", "/v1/changes", true),
+        ("POST", "/v1/pairing", false),
+        ("GET", "/v1/pairing/x", false),
+        ("PUT", "/v1/pairing/x", true),
+        ("DELETE", "/v1/account", true),
+    ];
+
+    #[tokio::test]
+    async fn signed_routes_refuse_unsigned_requests() {
+        let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1));
+        let app = router(test_relay()).layer(MockConnectInfo(peer));
+        for &(method, path, signed) in ROUTES {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::from("{}"))
+                .unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert_eq!(
+                status == StatusCode::UNAUTHORIZED,
+                signed,
+                "{method} {path}: {status}"
+            );
+        }
     }
 }
