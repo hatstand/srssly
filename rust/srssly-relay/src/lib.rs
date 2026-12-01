@@ -72,6 +72,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
         .route("/v1/account", axum::routing::delete(accounts::delete))
         .route("/v1/records", post(records::write))
         .route("/v1/changes", get(records::changes))
+        .route("/v1/fetch", get(fetch::fetch))
         .route("/v1/pairing", post(pairing::open))
         .route("/v1/pairing/{mailbox}", get(pairing::get).put(pairing::put))
         .route("/v1/passkeys/{lookup}", get(accounts::lookup))
@@ -127,6 +128,7 @@ mod tests {
         ("PUT", "/v1/account/keys", true),
         ("POST", "/v1/records", true),
         ("GET", "/v1/changes", true),
+        ("GET", "/v1/fetch", true),
         ("POST", "/v1/pairing", false),
         ("GET", "/v1/pairing/x", false),
         ("PUT", "/v1/pairing/x", true),
