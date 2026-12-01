@@ -48,6 +48,7 @@ impl TestRelay {
             registration: Registration::Open,
             quota: Default::default(),
             trusted_proxies: Vec::new(),
+            web_dir: None,
         };
         f(&mut config);
         let mut relay =

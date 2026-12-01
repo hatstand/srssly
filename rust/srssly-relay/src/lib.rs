@@ -14,6 +14,7 @@ mod records;
 pub mod store;
 #[cfg(test)]
 mod testing;
+mod web;
 
 use std::sync::{Arc, Mutex};
 
@@ -62,7 +63,7 @@ fn random_bytes<const N: usize>() -> [u8; N] {
 
 /// Every route the relay serves.
 pub fn router(relay: Arc<Relay>) -> Router {
-    Router::new()
+    let api = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/v1/accounts", post(accounts::create))
         .route(
@@ -77,7 +78,12 @@ pub fn router(relay: Arc<Relay>) -> Router {
         .route("/v1/pairing/{mailbox}", get(pairing::get).put(pairing::put))
         .route("/v1/passkeys/{lookup}", get(accounts::lookup))
         .route("/v1/recovery/{lookup}", get(accounts::lookup))
-        .with_state(relay)
+        .with_state(relay.clone());
+    // The API's own routes, unknown `/v1/` paths included, come first.
+    match &relay.config.web_dir {
+        Some(dir) => api.merge(web::files(dir)),
+        None => api,
+    }
 }
 
 #[cfg(test)]
@@ -97,6 +103,7 @@ mod tests {
             registration: Registration::Open,
             quota: Default::default(),
             trusted_proxies: Vec::new(),
+            web_dir: None,
         };
         Relay::new(config, Store::open_in_memory().unwrap())
     }
@@ -114,6 +121,29 @@ mod tests {
     async fn unknown_paths_are_not_found() {
         let request = Request::get("/v1/nope").body(Body::empty()).unwrap();
         let response = router(test_relay()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn web_files_sit_behind_the_api() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "app").unwrap();
+        std::fs::write(dir.path().join("healthz"), "file").unwrap();
+        let mut config = test_relay().config.clone();
+        config.web_dir = Some(dir.path().into());
+        let app = router(Relay::new(config, Store::open_in_memory().unwrap()));
+        for (path, status, body) in [
+            ("/", StatusCode::OK, &b"app"[..]),
+            ("/healthz", StatusCode::OK, b"ok"),
+        ] {
+            let request = Request::get(path).body(Body::empty()).unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), status);
+            let got = response.into_body().collect().await.unwrap().to_bytes();
+            assert_eq!(&got[..], body);
+        }
+        let request = Request::get("/v1/nope").body(Body::empty()).unwrap();
+        let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
