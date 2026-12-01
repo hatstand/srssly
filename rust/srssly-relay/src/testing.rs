@@ -1,0 +1,80 @@
+//! Helpers for handler tests.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+use http_body_util::BodyExt as _;
+use srssly_keys::{AccountId, RelayRequest, RootSecret};
+use tower::ServiceExt as _;
+
+use crate::{Config, Registration, Relay, Store, router};
+
+pub const NOW: u64 = 1_800_000_000;
+pub const ORIGIN: &str = "https://relay.test";
+
+/// A relay with an in-memory store and a clock stopped at [`NOW`].
+pub struct TestRelay {
+    pub relay: Arc<Relay>,
+    pub app: Router,
+}
+
+impl TestRelay {
+    pub fn new(registration: Registration) -> Self {
+        let config = Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            origin: ORIGIN.into(),
+            database: ":memory:".into(),
+            registration,
+        };
+        let mut relay =
+            Arc::into_inner(Relay::new(config, Store::open_in_memory().unwrap())).unwrap();
+        relay.now = || NOW;
+        let relay = Arc::new(relay);
+        let app = router(relay.clone());
+        Self { relay, app }
+    }
+
+    /// A request signed by `root`'s auth key for `account`, with a fresh nonce.
+    pub fn signed(
+        &self,
+        method: &str,
+        path: &str,
+        account: &AccountId,
+        root: &RootSecret,
+        body: &str,
+    ) -> Request {
+        let nonce = RelayRequest::new_nonce();
+        let signature = root.derive(account).auth_key.sign_request(&RelayRequest {
+            method,
+            origin: ORIGIN,
+            path_and_query: path,
+            account,
+            time: NOW,
+            nonce,
+            body: body.as_bytes(),
+        });
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("srssly-account", B64.encode(account.as_bytes()))
+            .header("srssly-time", NOW.to_string())
+            .header("srssly-nonce", B64.encode(nonce))
+            .header("srssly-signature", B64.encode(signature))
+            .body(Body::from(body.to_owned()))
+            .unwrap()
+    }
+}
+
+/// Sends `request`, returning the status and the body as JSON (null if it
+/// isn't JSON).
+pub async fn send(app: &Router, request: Request) -> (StatusCode, serde_json::Value) {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap_or_default())
+}
