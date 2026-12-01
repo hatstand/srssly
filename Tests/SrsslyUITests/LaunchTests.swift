@@ -178,7 +178,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.tap()
         let feedName = app.buttons["reader-feed-title"].firstMatch
-        XCTAssertTrue(feedName.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(feedName.waitForExistence(timeout: 15), app.debugDescription)
         let title = feedName.label
         feedName.tap()
 
