@@ -72,7 +72,7 @@ pub async fn write(
         tx.query_row(
             "SELECT (SELECT count(*) FROM records WHERE account_id = ?1), record_bytes
              FROM accounts WHERE account_id = ?1",
-            [signed.account.as_bytes()],
+            [authed.account().as_bytes()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
     };
