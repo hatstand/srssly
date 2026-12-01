@@ -185,7 +185,9 @@ would pass the account's quota, fails the whole request (`malformed`, `quota_exc
 ### `GET /v1/changes?cursor=<c>&limit=<n>`
 
 Records written after the cursor, oldest first, `limit` at most 500 (the default). With no
-cursor, every live record and no tombstones.
+cursor, every live record and no tombstones; later pages of that fetch come from its cursor and
+can include tombstones, which clients ignore for records they don't have. When `more` is false
+the cursor is the account's latest sequence number.
 
 ```json
 {"changes": [{"id": "…", "version": <u64>, "body": "<bytes>"}], "cursor": "<c>", "more": <bool>}
