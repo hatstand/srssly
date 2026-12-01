@@ -1,7 +1,7 @@
 # The relay as a static musl binary on an empty image, with the built web client beside it.
 # Build from rust/, naming web/ as the `web` context:
 #   docker build -f srssly-relay/Dockerfile --build-context web=../web -t srssly-relay .
-FROM docker.io/library/node:22-alpine AS web
+FROM docker.io/library/node:22-alpine AS app
 WORKDIR /web
 COPY --from=web package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -22,7 +22,7 @@ COPY --from=build /src/target/release/srssly-relay /srssly-relay
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # A new named volume copies this directory, owner included.
 COPY --from=build --chown=65534:65534 /data /data
-COPY --from=web /web/dist /web
+COPY --from=app /web/dist /web
 USER 65534:65534
 ENV SRSSLY_LISTEN=0.0.0.0:8080 SRSSLY_DATABASE=/data/relay.db SRSSLY_WEB_DIR=/web
 EXPOSE 8080
