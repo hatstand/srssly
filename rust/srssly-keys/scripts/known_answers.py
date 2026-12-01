@@ -171,6 +171,12 @@ results["request_signature"] = auth0.sign(
     )
 )
 
+# A sync record ID (record.rs): HMAC-SHA256 of the record name under the
+# account's record ID key, here the bytes 1..=32.
+results["record_id"] = hmac.new(
+    bytes(range(1, 33)), b"0b1a3f3e-2b0c-5d8e-9f10-6c2a1b3c4d5e", hashlib.sha256
+).digest()
+
 # The same values are pinned in the Rust tests.
 EXPECTED = {
     "key_check": "7d745637d079f47074bfa7e55b88b32e",
@@ -188,6 +194,7 @@ EXPECTED = {
     "recovery_public": "b127f32765d2ec7174795f40c6e9ae5ed69cd2429cbcf4dd7404e34a483a632e",
     "recovery_binding": "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
     "request_signature": "6835867ed8181b2b24125afb31a55ac980b07a30eccae821eee8ea249e2f36d2486215d10e41fb7bf1997ebd5ffc56102bd6fe633fff3f7a81b60da1c37f9804",
+    "record_id": "8b9473eea2e82e338a8f673c590a4816849d722f0852c1bb05d84521d7b3905b",
     "ctap_salt": "09cfa2c104ea19b7a59f9472b2b6fd18194db1b560fa3bff1add23bfdd921a42",
 }
 

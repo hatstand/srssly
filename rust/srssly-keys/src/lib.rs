@@ -35,6 +35,7 @@ pub use account::{
     MAX_PASSKEYS, MAX_RECORD_BYTES, PasskeyInfo, RecoverySlot,
 };
 pub use error::{Error, Result};
+pub use keys::record::{RecordId, RecordIdKey};
 pub use keys::{
     AuthKey, AuthPublicKey, DataKey, DerivedKeys, KeyCheck, RecordPublicKey, RootSecret,
 };
