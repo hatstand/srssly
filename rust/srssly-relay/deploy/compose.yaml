@@ -1,11 +1,14 @@
-# The relay on marvin, behind hatstand/marvin-edge's Caddy. Run from this directory:
-#   docker compose up -d --build                       # relay only
-#   docker compose --profile backup up -d --build      # relay and Litestream
-# Settings come from .env beside this file; see ../README.md.
+# The relay on marvin, behind hatstand/marvin-edge's Caddy. Pushes to main deploy it through
+# srssly-deploy, which sets SRSSLY_IMAGE to that commit's image in GHCR. By hand, from here:
+#   docker compose up -d                 # the last deployed image (tagged srssly-relay)
+#   docker compose up -d --build         # build this checkout instead
+# Settings come from .env beside this file (COMPOSE_PROFILES=backup adds Litestream); see
+# ../README.md.
 name: srssly
 
 services:
   relay:
+    image: ${SRSSLY_IMAGE:-srssly-relay}
     build:
       context: ../..
       dockerfile: srssly-relay/Dockerfile
