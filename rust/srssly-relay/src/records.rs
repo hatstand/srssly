@@ -13,7 +13,7 @@ use srssly_keys::AccountId;
 
 use crate::accounts::sql_int;
 use crate::b64::B64Bytes;
-use crate::{ApiError, Relay, Signed};
+use crate::{ApiError, Authed, Relay};
 
 pub const MAX_WRITES: usize = 200;
 pub const MAX_CHANGES: u32 = 500;
@@ -52,11 +52,10 @@ enum Outcome {
 /// on its own, in one transaction.
 pub async fn write(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    signed.verify_stored(&relay)?;
     let batch: Batch =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+        serde_json::from_slice(authed.body()).map_err(|e| ApiError::malformed(e.to_string()))?;
     if batch.writes.len() > MAX_WRITES {
         return Err(ApiError::malformed("too many writes"));
     }
@@ -71,7 +70,7 @@ pub async fn write(
     let tx = conn.transaction()?;
     let mut results = Vec::with_capacity(batch.writes.len());
     for w in batch.writes {
-        results.push(apply(&tx, &signed.account, w, now)?);
+        results.push(apply(&tx, authed.account(), w, now)?);
     }
     tx.commit()?;
     Ok(Json(serde_json::json!({ "results": results })))
@@ -98,15 +97,14 @@ struct Change {
 pub async fn changes(
     State(relay): State<Arc<Relay>>,
     query: Result<Query<ChangesQuery>, QueryRejection>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    signed.verify_stored(&relay)?;
     let Query(query) = query.map_err(|e| ApiError::malformed(e.body_text()))?;
     let limit = query.limit.unwrap_or(MAX_CHANGES).clamp(1, MAX_CHANGES);
     let generation = relay.store.generation()?;
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
-    let account = signed.account.as_bytes();
+    let account = authed.account().as_bytes();
     let (sequence, floor): (i64, i64) = tx.query_row(
         "SELECT sequence, compaction_floor FROM accounts WHERE account_id = ?1",
         [account],
