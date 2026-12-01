@@ -48,6 +48,8 @@ impl Default for Quota {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Registration {
     Open,
+    /// Each sign-up needs a token from `srssly-relay invite`.
+    Invite,
     Closed,
 }
 

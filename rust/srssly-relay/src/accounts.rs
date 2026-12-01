@@ -14,7 +14,9 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use srssly_keys::{AccountId, AccountKeys, KnownEpoch};
 
+use crate::b64::B64Bytes;
 use crate::limits::{Bucket, ClientIp};
+use crate::store::invite_hash;
 use crate::{ApiError, Registration, Relay, Signed};
 
 #[derive(Deserialize)]
@@ -25,6 +27,8 @@ struct CreateAccount<'a> {
     /// App Attest or Play Integrity. Optional; not checked yet.
     #[allow(dead_code)]
     attestation: Option<Value>,
+    /// A token from `srssly-relay invite`, when registration is by invite.
+    invite: Option<B64Bytes>,
 }
 
 /// `POST /v1/accounts`: signed with the new record's own auth key.
@@ -43,16 +47,30 @@ pub async fn create(
     }
     signed.verify(&relay, &keys.auth_public_key)?;
     let known = keys.verify_self_signed()?;
-    if relay.config.registration == Registration::Closed {
-        return Err(ApiError::new(
+    let closed = || {
+        ApiError::new(
             StatusCode::FORBIDDEN,
             "registration_closed",
             "this relay isn't taking new accounts",
-        ));
+        )
+    };
+    if relay.config.registration == Registration::Closed {
+        return Err(closed());
     }
     relay.rate_limit(Bucket::SignUp(ip))?;
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
+    if relay.config.registration == Registration::Invite {
+        // Used up only if the account is created: a failure rolls it back.
+        let token = body.invite.ok_or_else(closed)?;
+        let used = tx.execute(
+            "DELETE FROM invites WHERE token_hash = ?1",
+            [invite_hash(&token.0)],
+        )?;
+        if used == 0 {
+            return Err(closed());
+        }
+    }
     let inserted = tx.execute(
         "INSERT INTO accounts (account_id, keys, revision, known_epoch, created)
          VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
@@ -524,5 +542,48 @@ mod tests {
         // The passkey can start a new account.
         let (again, again_root) = AccountKeys::create(&passkey, "a").unwrap();
         create(&t, &again, &again_root).await;
+    }
+
+    #[tokio::test]
+    async fn an_invite_is_good_for_one_account() {
+        let t = TestRelay::new(Registration::Invite);
+        let token = t.relay.store.new_invite(0).unwrap();
+        let sign_up = |keys: &AccountKeys, root: &RootSecret, invite: Option<&str>| {
+            let mut body: Value = serde_json::from_str(&create_body(keys)).unwrap();
+            if let Some(invite) = invite {
+                body["invite"] = invite.into();
+            }
+            t.signed(
+                "POST",
+                "/v1/accounts",
+                &keys.account_id,
+                root,
+                &body.to_string(),
+            )
+        };
+        let (a, a_root) = new_account();
+        let error = |r| async { send(&t.app, r).await.1["error"].clone() };
+        assert_eq!(
+            error(sign_up(&a, &a_root, None)).await,
+            "registration_closed"
+        );
+        assert_eq!(
+            error(sign_up(&a, &a_root, Some("AAAA"))).await,
+            "registration_closed"
+        );
+        // A sign-up that fails for another reason keeps the token.
+        let mut edited = a.clone();
+        edited.passkeys[0].label = "x".into();
+        assert_eq!(
+            error(sign_up(&edited, &a_root, Some(&token))).await,
+            "tampered"
+        );
+        let (status, _) = send(&t.app, sign_up(&a, &a_root, Some(&token))).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (b, b_root) = new_account();
+        assert_eq!(
+            error(sign_up(&b, &b_root, Some(&token))).await,
+            "registration_closed"
+        );
     }
 }
