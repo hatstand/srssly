@@ -17,6 +17,26 @@ pub struct Config {
     /// Who may create an account.
     #[arg(long, env = "SRSSLY_REGISTRATION", value_enum, default_value_t = Registration::Closed)]
     pub registration: Registration,
+    #[arg(skip)]
+    pub quota: Quota,
+}
+
+/// What one account may store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quota {
+    /// Records, tombstones included until they're compacted.
+    pub records: i64,
+    /// Record body bytes.
+    pub bytes: i64,
+}
+
+impl Default for Quota {
+    fn default() -> Self {
+        Self {
+            records: 50_000,
+            bytes: 64 << 20,
+        }
+    }
 }
 
 /// Who may create an account.
