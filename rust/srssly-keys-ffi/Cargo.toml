@@ -11,6 +11,9 @@ publish = false
 crate-type = ["lib", "staticlib"]
 
 [dependencies]
-# No CLI and no SoftPasskey in the app.
-srssly-keys = { path = "../srssly-keys", default-features = false }
+# No CLI and no SoftPasskey in the app. export-root-secret is on, deliberately:
+# the app keeps the unlocked root secret in the Keychain (see session.rs).
+srssly-keys = { path = "../srssly-keys", default-features = false, features = ["export-root-secret"] }
+thiserror = "2.0.21"
+zeroize = "1.9.2"
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }

@@ -16,8 +16,8 @@ cargo run -q -p srssly-keys --features cli -- --help # the CLI
 Each account has one random 32-byte **root secret**. It never leaves a device
 unencrypted. `RootSecret` has no public way to read its bytes; code that must
 store them (the platform keychain, the CLI's test device file) enables the
-`export-root-secret` feature and calls `RootSecret::export`. The same feature
-gates `RecoveryKey::words`, since the words are the secret.
+`export-root-secret` feature and calls `RootSecret::export`. `RecoveryKey::words`
+has a feature of its own, `show-recovery-key`, since the words unlock the secret.
 Every way of making a `RootSecret` (generating, unsealing,
 raw bytes) rejects bytes with fewer than 8 distinct values. That can't prove a
 secret is random, but it catches zeros, repeated bytes, short patterns and a
