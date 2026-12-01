@@ -97,15 +97,14 @@ struct Change {
 pub async fn changes(
     State(relay): State<Arc<Relay>>,
     query: Result<Query<ChangesQuery>, QueryRejection>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    signed.verify_stored(&relay)?;
     let Query(query) = query.map_err(|e| ApiError::malformed(e.body_text()))?;
     let limit = query.limit.unwrap_or(MAX_CHANGES).clamp(1, MAX_CHANGES);
     let generation = relay.store.generation()?;
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
-    let account = signed.account.as_bytes();
+    let account = authed.account().as_bytes();
     let (sequence, floor): (i64, i64) = tx.query_row(
         "SELECT sequence, compaction_floor FROM accounts WHERE account_id = ?1",
         [account],

@@ -112,6 +112,7 @@ mod tests {
         ("GET", "/v1/recovery/x", false),
         ("PUT", "/v1/account/keys", true),
         ("POST", "/v1/records", true),
+        ("GET", "/v1/changes", true),
     ];
 
     #[tokio::test]
