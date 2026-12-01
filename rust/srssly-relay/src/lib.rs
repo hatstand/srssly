@@ -31,6 +31,8 @@ pub struct Relay {
     pub store: Store,
     nonces: Mutex<auth::NonceCache>,
     limiter: Mutex<limits::RateLimiter>,
+    /// Fetches feeds for the web client.
+    pub fetcher: fetch::Fetcher,
     /// Unix time in seconds; tests replace it.
     pub now: fn() -> u64,
 }
@@ -42,6 +44,7 @@ impl Relay {
             store,
             nonces: Mutex::default(),
             limiter: Mutex::default(),
+            fetcher: fetch::Fetcher::new(true),
             now: || {
                 let since_epoch =
                     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
