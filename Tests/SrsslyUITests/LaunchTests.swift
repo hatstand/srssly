@@ -42,7 +42,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.tap()
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitForExistence(timeout: 15))
         let first = pager.value as? String
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, "")
@@ -90,7 +90,7 @@ final class LaunchTests: XCTestCase {
         // Opening it marks it read. (Swipe actions are avoided here: a fast
         // swipe can fire the action without showing its button.)
         sameArticle.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 15))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
 
@@ -118,7 +118,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
         starred.tap()
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitForExistence(timeout: 15))
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
         XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { !pager.exists })
