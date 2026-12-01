@@ -163,7 +163,13 @@ final class LaunchTests: XCTestCase {
         // Star one article and show only starred ones, so it's the last.
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.swipeLeft()
+        // A swipe right after launch can be dropped; swipe until Star shows.
+        let star = app.buttons["Star"].firstMatch
+        let starShown = NSPredicate(format: "exists == true AND hittable == true")
+        for _ in 0..<3 where !(star.exists && star.isHittable) {
+            firstRow.swipeLeft()
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: starShown, object: star)], timeout: 5)
+        }
         tapButton(app, "Star")
         pickFilter(app, "Starred")
 
