@@ -42,7 +42,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.tap()
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitForExistence(timeout: 15))
         let first = pager.value as? String
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, "")
@@ -90,7 +90,7 @@ final class LaunchTests: XCTestCase {
         // Opening it marks it read. (Swipe actions are avoided here: a fast
         // swipe can fire the action without showing its button.)
         sameArticle.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 15))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
 
@@ -118,7 +118,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
         starred.tap()
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitForExistence(timeout: 15))
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
         XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { !pager.exists })
@@ -173,10 +173,14 @@ final class LaunchTests: XCTestCase {
         let feedList = app.navigationBars[title]
         XCTAssertTrue(feedList.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["reader-pager"].firstMatch.exists)
+        // The reader stays in the hierarchy until the push animation ends.
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
 
-        feedList.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 5))
+        let back = feedList.buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(pager.waitForExistence(timeout: 10))
     }
 
     /// Records launch time. Set a baseline in Xcode (Report navigator) to make

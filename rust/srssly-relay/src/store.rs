@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -25,7 +26,7 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.busy_timeout(Duration::from_secs(5))?;
         let tx = conn.transaction()?;
         let applied: u32 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
         for migration in MIGRATIONS.iter().skip(applied as usize) {
@@ -67,15 +68,15 @@ impl Store {
     }
 }
 
-/// Tombstones are compacted this long after they're written, in seconds.
-pub const TOMBSTONE_TTL: u64 = 180 * 86_400;
+/// Tombstones are compacted this long after they're written.
+pub const TOMBSTONE_TTL: Duration = Duration::from_secs(180 * 86_400);
 
 impl Store {
     /// Deletes expired pairing mailboxes and compacts old tombstones,
     /// moving each account's compaction floor past them so cursors that
     /// could have missed one get `reset_required`.
     pub fn sweep(&self, now: u64) -> rusqlite::Result<()> {
-        let cutoff = now.saturating_sub(TOMBSTONE_TTL) as i64;
+        let cutoff = now.saturating_sub(TOMBSTONE_TTL.as_secs()) as i64;
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM pairing WHERE expires <= ?1", [now as i64])?;
@@ -169,7 +170,7 @@ mod tests {
     #[test]
     fn sweeping_compacts_old_tombstones_and_mailboxes() {
         let store = Store::open_in_memory().unwrap();
-        let now = 1_000 + TOMBSTONE_TTL;
+        let now = 1_000 + TOMBSTONE_TTL.as_secs();
         store
             .conn()
             .execute_batch(

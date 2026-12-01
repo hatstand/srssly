@@ -3,6 +3,7 @@
 //! sealed payload in, and the new device collects it once.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -17,8 +18,8 @@ use crate::b64::B64Bytes;
 use crate::limits::{Bucket, ClientIp};
 use crate::{ApiError, Relay, Signed};
 
-/// How long a mailbox lives, in seconds.
-pub const MAILBOX_TTL: u64 = 600;
+/// How long a mailbox lives.
+pub const MAILBOX_TTL: Duration = Duration::from_secs(600);
 pub const MAX_SEALED: usize = 4096;
 
 /// `POST /v1/pairing`, unsigned.
@@ -28,7 +29,7 @@ pub async fn open(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     relay.rate_limit(Bucket::Unsigned(ip))?;
     let mailbox: [u8; 16] = crate::random_bytes();
-    let expires = sql_int((relay.now)() + MAILBOX_TTL)?;
+    let expires = sql_int((relay.now)() + MAILBOX_TTL.as_secs())?;
     relay.store.conn().execute(
         "INSERT INTO pairing (mailbox, sealed, expires) VALUES (?1, NULL, ?2)",
         params![mailbox, expires],
