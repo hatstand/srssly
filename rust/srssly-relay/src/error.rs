@@ -14,6 +14,8 @@ pub struct ApiError {
     pub message: String,
     /// Sent with `clock_skew`, so the client can correct its clock.
     pub server_time: Option<u64>,
+    /// Seconds, sent as `Retry-After` with `rate_limited`.
+    pub retry_after: Option<u64>,
 }
 
 impl ApiError {
@@ -23,6 +25,7 @@ impl ApiError {
             code,
             message: message.into(),
             server_time: None,
+            retry_after: None,
         }
     }
 
@@ -74,7 +77,13 @@ impl IntoResponse for ApiError {
         if let Some(t) = self.server_time {
             body["server_time"] = t.into();
         }
-        (self.status, Json(body)).into_response()
+        let mut response = (self.status, Json(body)).into_response();
+        if let Some(seconds) = self.retry_after {
+            response
+                .headers_mut()
+                .insert("retry-after", seconds.to_string().parse().expect("digits"));
+        }
+        response
     }
 }
 

@@ -31,7 +31,9 @@ async fn main() -> ExitCode {
     };
     eprintln!("srssly-relay: {} on {}", config.origin, config.listen);
     let relay = srssly_relay::Relay::new(config, store);
-    let served = axum::serve(listener, srssly_relay::router(relay))
+    let app = srssly_relay::router(relay);
+    let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let served = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await;
     match served {

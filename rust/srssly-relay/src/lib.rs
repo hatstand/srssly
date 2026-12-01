@@ -7,6 +7,7 @@ mod auth;
 mod b64;
 mod config;
 mod error;
+mod limits;
 mod records;
 pub mod store;
 #[cfg(test)]
@@ -27,6 +28,7 @@ pub struct Relay {
     pub config: Config,
     pub store: Store,
     nonces: Mutex<auth::NonceCache>,
+    limiter: Mutex<limits::RateLimiter>,
     /// Unix time in seconds; tests replace it.
     pub now: fn() -> u64,
 }
@@ -37,6 +39,7 @@ impl Relay {
             config,
             store,
             nonces: Mutex::default(),
+            limiter: Mutex::default(),
             now: || {
                 let since_epoch =
                     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -83,6 +86,7 @@ mod tests {
             database: ":memory:".into(),
             registration: Registration::Open,
             quota: Default::default(),
+            trusted_proxies: Vec::new(),
         };
         Relay::new(config, Store::open_in_memory().unwrap())
     }
