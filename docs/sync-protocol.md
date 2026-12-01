@@ -185,7 +185,9 @@ would pass the account's quota, fails the whole request (`malformed`, `quota_exc
 ### `GET /v1/changes?cursor=<c>&limit=<n>`
 
 Records written after the cursor, oldest first, `limit` at most 500 (the default). With no
-cursor, every live record and no tombstones.
+cursor, every live record and no tombstones; later pages of that fetch come from its cursor and
+can include tombstones, which clients ignore for records they don't have. When `more` is false
+the cursor is the account's latest sequence number.
 
 ```json
 {"changes": [{"id": "…", "version": <u64>, "body": "<bytes>"}], "cursor": "<c>", "more": <bool>}
@@ -210,7 +212,7 @@ A new device shows a QR code holding a mailbox ID and a one-time HPKE public key
 
 - `POST /v1/pairing`, unsigned, rate-limited per IP: `201` with `{"mailbox": "<16 bytes>"}`.
 - `PUT /v1/pairing/{mailbox}`: an existing device drops in `{"sealed": "<bytes>"}`, at most 4 KB:
-  the root secret and the sender's `KnownEpoch`, sealed to the QR code's key. A second PUT gets
+  the root secret and the sender's `KnownEpoch`, sealed to the QR code's key. `204`. A second PUT gets
   `mailbox_full`, and the scanning device tells its user someone else got there first.
 - `GET /v1/pairing/{mailbox}`, unsigned: `200` with `{"sealed": …}` once, then the mailbox is
   gone; `204` while empty; `not_found` once expired. The new device polls every 2 seconds.

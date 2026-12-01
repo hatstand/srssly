@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use clap::{Args, ValueEnum};
+use ipnet::IpNet;
 
 /// The relay's settings, from flags or the `SRSSLY_*` environment.
 #[derive(Args, Clone, Debug, PartialEq, Eq)]
@@ -17,12 +18,38 @@ pub struct Config {
     /// Who may create an account.
     #[arg(long, env = "SRSSLY_REGISTRATION", value_enum, default_value_t = Registration::Closed)]
     pub registration: Registration,
+    #[arg(skip)]
+    pub quota: Quota,
+    /// Comma-separated addresses or networks (`172.18.0.0/16`) whose
+    /// `X-Forwarded-For` names the client.
+    #[arg(long, env = "SRSSLY_TRUSTED_PROXIES", value_delimiter = ',', value_parser = parse_net)]
+    pub trusted_proxies: Vec<IpNet>,
+}
+
+/// What one account may store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quota {
+    /// Records, tombstones included until they're compacted.
+    pub records: i64,
+    /// Record body bytes.
+    pub bytes: i64,
+}
+
+impl Default for Quota {
+    fn default() -> Self {
+        Self {
+            records: 50_000,
+            bytes: 64 << 20,
+        }
+    }
 }
 
 /// Who may create an account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Registration {
     Open,
+    /// Each sign-up needs a token from `srssly-relay invite`.
+    Invite,
     Closed,
 }
 
@@ -31,6 +58,14 @@ fn parse_origin(origin: &str) -> Result<String, String> {
         return Err("expected scheme://host[:port]".into());
     }
     Ok(origin.into())
+}
+
+/// A network, or a lone address as a /32 or /128.
+fn parse_net(p: &str) -> Result<IpNet, String> {
+    let p = p.trim();
+    p.parse()
+        .or_else(|_| p.parse::<std::net::IpAddr>().map(IpNet::from))
+        .map_err(|_| "expected an address or network".into())
 }
 
 #[cfg(test)]
@@ -55,6 +90,18 @@ mod tests {
         assert_eq!(config.listen, "0.0.0.0:8080".parse().unwrap());
         assert_eq!(config.database, PathBuf::from("srssly-relay.db"));
         assert_eq!(config.registration, Registration::Closed);
+        assert_eq!(config.trusted_proxies, []);
+        let proxies = [
+            "--origin",
+            "https://srssly.example",
+            "--trusted-proxies",
+            "172.18.0.0/16, ::1",
+        ];
+        let proxies = parse(&proxies).unwrap().trusted_proxies;
+        assert_eq!(
+            proxies,
+            ["172.18.0.0/16".parse().unwrap(), "::1/128".parse().unwrap()]
+        );
     }
 
     #[test]

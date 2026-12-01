@@ -12,6 +12,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use srssly_keys::{AccountId, AuthPublicKey, KnownEpoch, RelayRequest};
 
+use crate::limits::Bucket;
 use crate::{ApiError, Relay};
 
 /// How far `Srssly-Time` may be from the relay's clock.
@@ -144,6 +145,8 @@ impl Signed {
                 "nonce reused",
             ));
         }
+        drop(nonces);
+        relay.rate_limit(Bucket::Account(*self.account.as_bytes()))?;
         Ok(Authed {
             account: self.account,
             body: self.body.clone(),

@@ -7,6 +7,8 @@ mod auth;
 mod b64;
 mod config;
 mod error;
+mod limits;
+mod pairing;
 mod records;
 pub mod store;
 #[cfg(test)]
@@ -18,7 +20,7 @@ use axum::Router;
 use axum::routing::{get, post};
 
 pub use auth::{Authed, Signed};
-pub use config::{Config, Registration};
+pub use config::{Config, Quota, Registration};
 pub use error::ApiError;
 pub use store::Store;
 
@@ -27,6 +29,7 @@ pub struct Relay {
     pub config: Config,
     pub store: Store,
     nonces: Mutex<auth::NonceCache>,
+    limiter: Mutex<limits::RateLimiter>,
     /// Unix time in seconds; tests replace it.
     pub now: fn() -> u64,
 }
@@ -37,6 +40,7 @@ impl Relay {
             config,
             store,
             nonces: Mutex::default(),
+            limiter: Mutex::default(),
             now: || {
                 let since_epoch =
                     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -61,7 +65,11 @@ pub fn router(relay: Arc<Relay>) -> Router {
             "/v1/account/keys",
             get(accounts::get_keys).put(accounts::put_keys),
         )
+        .route("/v1/account", axum::routing::delete(accounts::delete))
         .route("/v1/records", post(records::write))
+        .route("/v1/changes", get(records::changes))
+        .route("/v1/pairing", post(pairing::open))
+        .route("/v1/pairing/{mailbox}", get(pairing::get).put(pairing::put))
         .route("/v1/passkeys/{lookup}", get(accounts::lookup))
         .route("/v1/recovery/{lookup}", get(accounts::lookup))
         .with_state(relay)
@@ -71,6 +79,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
 mod tests {
     use super::*;
     use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
     use axum::http::{Request, StatusCode};
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
@@ -81,6 +90,8 @@ mod tests {
             origin: "https://relay.test".into(),
             database: ":memory:".into(),
             registration: Registration::Open,
+            quota: Default::default(),
+            trusted_proxies: Vec::new(),
         };
         Relay::new(config, Store::open_in_memory().unwrap())
     }
@@ -111,11 +122,17 @@ mod tests {
         ("GET", "/v1/recovery/x", false),
         ("PUT", "/v1/account/keys", true),
         ("POST", "/v1/records", true),
+        ("GET", "/v1/changes", true),
+        ("POST", "/v1/pairing", false),
+        ("GET", "/v1/pairing/x", false),
+        ("PUT", "/v1/pairing/x", true),
+        ("DELETE", "/v1/account", true),
     ];
 
     #[tokio::test]
     async fn signed_routes_refuse_unsigned_requests() {
-        let app = router(test_relay());
+        let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1));
+        let app = router(test_relay()).layer(MockConnectInfo(peer));
         for &(method, path, signed) in ROUTES {
             let request = Request::builder()
                 .method(method)

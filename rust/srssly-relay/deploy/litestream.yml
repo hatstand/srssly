@@ -1,0 +1,4 @@
+dbs:
+  - path: /data/relay.db
+    replicas:
+      - url: ${LITESTREAM_REPLICA_URL}

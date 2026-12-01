@@ -1,0 +1,51 @@
+# The relay on marvin, behind hatstand/marvin-edge's Caddy. Run from this directory:
+#   docker compose up -d --build                       # relay only
+#   docker compose --profile backup up -d --build      # relay and Litestream
+# Settings come from .env beside this file; see ../README.md.
+name: srssly
+
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: srssly-relay/Dockerfile
+    restart: unless-stopped
+    environment:
+      SRSSLY_ORIGIN: https://srssly.purplehatstands.com
+      SRSSLY_REGISTRATION: ${SRSSLY_REGISTRATION:-closed}
+      # Nothing publishes the relay's port, so every peer is on the edge network, and Caddy
+      # there sets X-Forwarded-For to the visitor. (Other apps on that network could set it
+      # too; it only feeds rate limits.)
+      SRSSLY_TRUSTED_PROXIES: 0.0.0.0/0,::/0
+    volumes:
+      - relay-data:/data
+    networks:
+      edge:
+        aliases: [srssly-relay]
+    logging:
+      driver: local
+
+  # Streams the database's WAL to object storage, so a lost disk loses seconds of writes.
+  litestream:
+    image: docker.io/litestream/litestream:0.3.13
+    profiles: [backup]
+    restart: unless-stopped
+    command: replicate
+    environment:
+      LITESTREAM_REPLICA_URL: ${LITESTREAM_REPLICA_URL:-}
+      LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID:-}
+      LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:-}
+    volumes:
+      - relay-data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    user: "65534:65534"
+    logging:
+      driver: local
+
+networks:
+  edge:
+    external: true
+
+volumes:
+  relay-data:
+    name: srssly-relay-data
