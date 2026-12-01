@@ -71,24 +71,34 @@ final class LaunchTests: XCTestCase {
 
     /// Opens the Filter menu and picks `item`. A tap on Filter while the
     /// list is still settling can be dropped, leaving the menu shut, so it
-    /// tries the menu up to three times.
+    /// tries the menu up to three times. Once the menu is open it never taps
+    /// Filter again (the open menu covers it, and a second tap would shut
+    /// it); an item that is shown but still animating in gets tapped by its
+    /// position.
     @MainActor
     private func pickFilter(_ app: XCUIApplication, _ item: String) {
         let choice = app.buttons[item].firstMatch
-        let shown = NSPredicate(format: "exists == true AND hittable == true")
         let filter = app.buttons["Filter"].firstMatch
+        let hittable = NSPredicate(format: "exists == true AND hittable == true")
+        let exists = NSPredicate(format: "exists == true")
         for _ in 0..<3 {
-            // Filter can stay unhittable for a while as the list settles
-            // (after a swipe action or coming back from the reader), so wait
-            // without failing and let the next try catch it.
-            let filterReady = XCTNSPredicateExpectation(predicate: shown, object: filter)
-            guard XCTWaiter().wait(for: [filterReady], timeout: 10) == .completed else { continue }
-            filter.tap()
-            let ready = XCTNSPredicateExpectation(predicate: shown, object: choice)
+            if !choice.exists {
+                // Filter can stay unhittable for a while as the list settles
+                // (after a swipe action or coming back from the reader), so
+                // wait without failing and let the next try catch it.
+                let filterReady = XCTNSPredicateExpectation(predicate: hittable, object: filter)
+                guard XCTWaiter().wait(for: [filterReady], timeout: 10) == .completed else { continue }
+                filter.tap()
+                let shown = XCTNSPredicateExpectation(predicate: exists, object: choice)
+                guard XCTWaiter().wait(for: [shown], timeout: 3) == .completed else { continue }
+            }
+            let ready = XCTNSPredicateExpectation(predicate: hittable, object: choice)
             if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
                 choice.tap()
-                return
+            } else {
+                choice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             }
+            return
         }
         XCTFail("Filter menu never showed \(item) \(hierarchy(app))")
     }
