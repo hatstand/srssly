@@ -154,12 +154,11 @@ pub async fn put_keys(
 /// `DELETE /v1/account`: the account, its records and its index entries.
 pub async fn delete(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<StatusCode, ApiError> {
-    signed.verify_stored(&relay)?;
     relay.store.conn().execute(
         "DELETE FROM accounts WHERE account_id = ?1",
-        [signed.account.as_bytes()],
+        [authed.account().as_bytes()],
     )?;
     Ok(StatusCode::NO_CONTENT)
 }
