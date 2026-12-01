@@ -11,7 +11,7 @@ use srssly_keys::AccountId;
 
 use crate::accounts::sql_int;
 use crate::b64::B64Bytes;
-use crate::{ApiError, Relay, Signed};
+use crate::{ApiError, Authed, Relay};
 
 pub const MAX_WRITES: usize = 200;
 /// A body is empty (a tombstone) or exactly one of these sizes.
@@ -49,11 +49,10 @@ enum Outcome {
 /// on its own, in one transaction.
 pub async fn write(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    signed.verify_stored(&relay)?;
     let batch: Batch =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+        serde_json::from_slice(authed.body()).map_err(|e| ApiError::malformed(e.to_string()))?;
     if batch.writes.len() > MAX_WRITES {
         return Err(ApiError::malformed("too many writes"));
     }
@@ -68,7 +67,7 @@ pub async fn write(
     let tx = conn.transaction()?;
     let mut results = Vec::with_capacity(batch.writes.len());
     for w in batch.writes {
-        results.push(apply(&tx, &signed.account, w, now)?);
+        results.push(apply(&tx, authed.account(), w, now)?);
     }
     tx.commit()?;
     Ok(Json(serde_json::json!({ "results": results })))
