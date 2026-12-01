@@ -18,7 +18,7 @@ use axum::Router;
 use axum::routing::{get, post};
 
 pub use auth::{Authed, Signed};
-pub use config::{Config, Registration};
+pub use config::{Config, Quota, Registration};
 pub use error::ApiError;
 pub use store::Store;
 
@@ -82,6 +82,7 @@ mod tests {
             origin: "https://relay.test".into(),
             database: ":memory:".into(),
             registration: Registration::Open,
+            quota: Default::default(),
         };
         Relay::new(config, Store::open_in_memory().unwrap())
     }
