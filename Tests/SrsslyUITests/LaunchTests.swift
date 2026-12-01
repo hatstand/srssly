@@ -120,9 +120,15 @@ final class LaunchTests: XCTestCase {
         // Opening it marks it read. (Swipe actions are avoided here: a fast
         // swipe can fire the action without showing its button.)
         sameArticle.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 15))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        // A back tap during the push animation can be dropped; try again.
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        for _ in 0..<3 where pager.exists {
+            back.tap()
+            _ = pager.waitForNonExistence(timeout: 5)
+        }
+        XCTAssertTrue(sameArticle.waitForExistence(timeout: 10), "Reading an article shouldn't pull it out of the list")
 
         pickFilter(app, "Hide Read")
         XCTAssertTrue(sameArticle.waitForNonExistence(timeout: 5), "Hide Read should remove it")
