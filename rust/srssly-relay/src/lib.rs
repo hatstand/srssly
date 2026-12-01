@@ -65,6 +65,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
             "/v1/account/keys",
             get(accounts::get_keys).put(accounts::put_keys),
         )
+        .route("/v1/account", axum::routing::delete(accounts::delete))
         .route("/v1/records", post(records::write))
         .route("/v1/changes", get(records::changes))
         .route("/v1/pairing", post(pairing::open))

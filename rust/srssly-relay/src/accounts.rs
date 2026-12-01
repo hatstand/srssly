@@ -151,6 +151,19 @@ pub async fn put_keys(
     Ok(Json(json!({"revision": keys.revision})))
 }
 
+/// `DELETE /v1/account`: the account, its records and its index entries.
+pub async fn delete(
+    State(relay): State<Arc<Relay>>,
+    signed: Signed,
+) -> Result<StatusCode, ApiError> {
+    signed.verify_stored(&relay)?;
+    relay.store.conn().execute(
+        "DELETE FROM accounts WHERE account_id = ?1",
+        [signed.account.as_bytes()],
+    )?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// A stored key record, with the account ID for the unsigned lookups.
 #[derive(Serialize)]
 pub struct StoredKeys {
@@ -499,5 +512,20 @@ mod tests {
         );
         let read = t.signed("GET", "/v1/account/keys", &keys.account_id, &root, "");
         assert_eq!(send(&t.app, read).await.1["revision"], 1);
+    }
+
+    #[tokio::test]
+    async fn deleting_an_account_frees_its_passkeys() {
+        let t = TestRelay::new(Registration::Open);
+        let passkey = SoftPasskey::generate();
+        let (keys, root) = AccountKeys::create(&passkey, "a").unwrap();
+        create(&t, &keys, &root).await;
+        let request = t.signed("DELETE", "/v1/account", &keys.account_id, &root, "");
+        assert_eq!(send(&t.app, request).await.0, StatusCode::NO_CONTENT);
+        let request = t.signed("GET", "/v1/account/keys", &keys.account_id, &root, "");
+        assert_eq!(send(&t.app, request).await.1["error"], "unauthorized");
+        // The passkey can start a new account.
+        let (again, again_root) = AccountKeys::create(&passkey, "a").unwrap();
+        create(&t, &again, &again_root).await;
     }
 }
