@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 
 /// The relay's settings, from flags or the `SRSSLY_*` environment.
 #[derive(Args, Clone, Debug, PartialEq, Eq)]
@@ -14,6 +14,16 @@ pub struct Config {
     pub origin: String,
     #[arg(long, env = "SRSSLY_DATABASE", default_value = "srssly-relay.db")]
     pub database: PathBuf,
+    /// Who may create an account.
+    #[arg(long, env = "SRSSLY_REGISTRATION", value_enum, default_value_t = Registration::Closed)]
+    pub registration: Registration,
+}
+
+/// Who may create an account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Registration {
+    Open,
+    Closed,
 }
 
 fn parse_origin(origin: &str) -> Result<String, String> {
@@ -44,6 +54,7 @@ mod tests {
         let config = parse(&["--origin", "https://srssly.example"]).unwrap();
         assert_eq!(config.listen, "0.0.0.0:8080".parse().unwrap());
         assert_eq!(config.database, PathBuf::from("srssly-relay.db"));
+        assert_eq!(config.registration, Registration::Closed);
     }
 
     #[test]
@@ -53,5 +64,6 @@ mod tests {
         assert!(parse(&["--origin", "https://srssly.example/"]).is_err());
         let origin = ["--origin", "https://srssly.example"];
         assert!(parse(&[&origin[..], &["--listen", "nope"]].concat()).is_err());
+        assert!(parse(&[&origin[..], &["--registration", "sometimes"]].concat()).is_err());
     }
 }

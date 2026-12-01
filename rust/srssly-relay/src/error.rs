@@ -30,8 +30,41 @@ impl ApiError {
         Self::new(StatusCode::BAD_REQUEST, "malformed", message)
     }
 
+    pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, code, message)
+    }
+
     pub fn unauthorized() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "bad signature")
+    }
+}
+
+/// A database failure: logged, and a bare 500 for the client.
+impl From<rusqlite::Error> for ApiError {
+    fn from(e: rusqlite::Error) -> Self {
+        eprintln!("srssly-relay: database: {e}");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    }
+}
+
+/// A key record srssly-keys refused.
+impl From<srssly_keys::Error> for ApiError {
+    fn from(e: srssly_keys::Error) -> Self {
+        use srssly_keys::Error as E;
+        match e {
+            E::UnsupportedVersion(_) => Self::new(
+                StatusCode::BAD_REQUEST,
+                "unsupported_version",
+                e.to_string(),
+            ),
+            E::Stale => Self::conflict("stale", e.to_string()),
+            E::Tampered => Self::conflict("tampered", e.to_string()),
+            _ => Self::malformed(e.to_string()),
+        }
     }
 }
 
