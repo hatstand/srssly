@@ -1,5 +1,5 @@
 import { parseFeedDate } from "./dates";
-import { FeedError, type ParsedFeed, type ParsedItem } from "./types";
+import { type Enclosure, FeedError, type ParsedFeed, type ParsedItem } from "./types";
 import { resolveURL } from "./url";
 
 /**
@@ -29,6 +29,31 @@ const nonEmpty = (s: string | null | undefined): string | undefined => {
 const is = (el: Element, name: string, ns: string | null): boolean =>
   el.localName === name && el.namespaceURI === ns;
 
+/** Inner XML of an Atom `type="xhtml"` element, kept as HTML. */
+function innerXML(el: Element): string {
+  const serializer = new XMLSerializer();
+  return Array.from(el.childNodes)
+    .map((n) => serializer.serializeToString(n))
+    .join("")
+    .replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, "");
+}
+
+function contentOf(el: Element): string | undefined {
+  return el.getAttribute("type") === "xhtml" ? nonEmpty(innerXML(el)) : nonEmpty(el.textContent);
+}
+
+function enclosure(el: Element, base: string | undefined): Enclosure | undefined {
+  const url = resolveURL(el.getAttribute("url"), base);
+  if (!url) return undefined;
+  const length = Number(el.getAttribute("length") ?? el.getAttribute("fileSize"));
+  const mimeType = el.getAttribute("type");
+  return {
+    url,
+    ...(mimeType ? { mimeType } : {}),
+    ...(Number.isFinite(length) && length > 0 ? { length } : {}),
+  };
+}
+
 function parseItem(el: Element, base: string | undefined): ParsedItem {
   const item: ParsedItem = { enclosures: [] };
   let guidIsPermaLink = true;
@@ -52,12 +77,31 @@ function parseItem(el: Element, base: string | undefined): ParsedItem {
       set("guid", nonEmpty(text));
     } else if (is(c, "description", null) || is(c, "description", NS.rss1)) {
       set("summaryHTML", nonEmpty(text));
+    } else if (is(c, "summary", NS.atom)) {
+      set("summaryHTML", contentOf(c));
+    } else if (is(c, "encoded", NS.content)) {
+      set("contentHTML", nonEmpty(text));
+    } else if (is(c, "content", NS.atom)) {
+      set("contentHTML", contentOf(c));
     } else if (is(c, "pubDate", null) || is(c, "published", NS.atom) || is(c, "issued", NS.atom)) {
       set("published", parseFeedDate(text) ?? item.published);
     } else if (is(c, "date", NS.dc)) {
       if (item.published === undefined) set("published", parseFeedDate(text));
     } else if (is(c, "updated", NS.atom) || is(c, "modified", NS.atom)) {
       set("updated", parseFeedDate(text));
+    } else if (is(c, "creator", NS.dc) || is(c, "author", null)) {
+      if (item.author === undefined) set("author", nonEmpty(text));
+    } else if (is(c, "author", NS.atom)) {
+      const name = Array.from(c.children).find((n) => is(n, "name", NS.atom));
+      if (item.author === undefined) set("author", nonEmpty(name?.textContent));
+    } else if (is(c, "enclosure", null) || is(c, "content", NS.media)) {
+      const e = enclosure(c, base);
+      if (e) item.enclosures.push(e);
+    } else if (is(c, "group", NS.media)) {
+      for (const m of Array.from(c.children)) {
+        const e = is(m, "content", NS.media) ? enclosure(m, base) : undefined;
+        if (e) item.enclosures.push(e);
+      }
     }
   }
   if (item.link === undefined && guidIsPermaLink && item.guid?.startsWith("http")) {

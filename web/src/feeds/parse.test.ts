@@ -96,6 +96,49 @@ describe("parseFeed", () => {
     expect(feed.items[0]?.published?.getTime()).toBe(1_790_856_000_000);
   });
 
+  it("reads content:encoded, dc:creator and enclosures", () => {
+    const feed = parseFeed(
+      `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"
+           xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
+      <channel><title>The Old New Thing</title>
+        <item>
+          <title>Why is the sky blue?</title>
+          <dc:creator><![CDATA[Raymond Chen]]></dc:creator>
+          <description><![CDATA[<p>Short summary</p>]]></description>
+          <content:encoded><![CDATA[<p>The whole <b>post</b>.</p>]]></content:encoded>
+          <enclosure url="https://x/audio.mp3" length="1234" type="audio/mpeg"/>
+          <media:group><media:content url="/strip.png"/><media:title>no</media:title></media:group>
+        </item>
+      </channel></rss>`,
+      "https://x/feed/",
+    );
+    const item = feed.items[0];
+    expect(item?.title).toBe("Why is the sky blue?");
+    expect(item?.author).toBe("Raymond Chen");
+    expect(item?.summaryHTML).toBe("<p>Short summary</p>");
+    expect(item?.contentHTML).toBe("<p>The whole <b>post</b>.</p>");
+    expect(item?.enclosures).toEqual([
+      { url: "https://x/audio.mp3", mimeType: "audio/mpeg", length: 1234 },
+      { url: "https://x/strip.png" },
+    ]);
+  });
+
+  it("reads Atom HTML and XHTML content and authors", () => {
+    const feed = parseFeed(`<feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <content type="html">&lt;p&gt;Exploit &lt;i&gt;details&lt;/i&gt;&lt;/p&gt;</content>
+        <author><name>Jann</name></author>
+      </entry>
+      <entry>
+        <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Hello <a href="https://x">world</a> &amp; co</p></div></summary>
+      </entry>
+    </feed>`);
+    const [first, second] = feed.items;
+    expect(first?.contentHTML).toBe("<p>Exploit <i>details</i></p>");
+    expect(first?.author).toBe("Jann");
+    expect(second?.summaryHTML).toBe('<div><p>Hello <a href="https://x">world</a> &amp; co</p></div>');
+  });
+
   it("recognises HTML pages and non-feed XML", () => {
     const kind = (text: string): string | undefined => {
       try {
