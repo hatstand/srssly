@@ -60,10 +60,20 @@ impl Fetcher {
 /// status, body and validators. `If-None-Match` and `If-Modified-Since`
 /// go upstream as sent.
 pub async fn fetch(
-    State(relay): State<Arc<Relay>>,
+    state: State<Arc<Relay>>,
     headers: HeaderMap,
     query: axum::extract::RawQuery,
     _authed: Authed,
+) -> Result<Response, ApiError> {
+    proxy(state, headers, query).await
+}
+
+/// The proxy itself, with no account check, so a router that
+/// authenticates some other way can mount it too.
+pub async fn proxy(
+    State(relay): State<Arc<Relay>>,
+    headers: HeaderMap,
+    query: axum::extract::RawQuery,
 ) -> Result<Response, ApiError> {
     let target = url::form_urlencoded::parse(query.0.unwrap_or_default().as_bytes())
         .find(|(k, _)| k == "url")
