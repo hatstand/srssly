@@ -330,6 +330,7 @@ fn summary(keys: &AccountKeys) -> Value {
         "record_public_key": B64.encode(keys.record_public_key.to_bytes()),
         "passkeys": keys.passkeys.len(),
         "recovery_key": keys.recovery.is_some(),
+        "recovery_lookup_id": keys.recovery.as_ref().map(|r| B64.encode(r.lookup_id)),
     })
 }
 

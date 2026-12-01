@@ -71,6 +71,10 @@ pub struct PasskeyInfo {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecoverySlot {
+    /// [`RecoveryKey::lookup_id`], which the relay indexes so the key alone
+    /// can find the account.
+    #[serde(with = "b64")]
+    pub lookup_id: [u8; 32],
     pub wrapped: WrappedSecret,
     pub binding: Binding,
 }
@@ -271,7 +275,8 @@ impl AccountKeys {
         }
         t.field(&u32::from(self.recovery.is_some()).to_be_bytes());
         if let Some(r) = &self.recovery {
-            t.field(&r.wrapped.public_key)
+            t.field(&r.lookup_id)
+                .field(&r.wrapped.public_key)
                 .field(&r.wrapped.encapped_key)
                 .field(&r.wrapped.ciphertext)
                 .field(&r.binding.epoch.to_be_bytes())
@@ -348,6 +353,20 @@ impl AccountKeys {
         Ok(self.known_epoch())
     }
 
+    /// Checks that the record vouches for itself: an intact epoch chain from
+    /// an unsigned first link, ending at the record key that signs the
+    /// record. That proves whoever made it holds the current root, not whose
+    /// account it is: a relay uses it to accept a new account (at any
+    /// epoch, so an account can move between relays). A device has a root
+    /// or a [`KnownEpoch`] and uses [`verify`](Self::verify) or
+    /// [`verify_successor`](Self::verify_successor) instead. Returns the
+    /// record's [`KnownEpoch`] for checking later updates.
+    pub fn verify_self_signed(&self) -> Result<KnownEpoch> {
+        self.verify_chain()?;
+        self.verify_signature_by(&self.record_public_key)?;
+        Ok(self.known_epoch())
+    }
+
     /// Checks the whole record with the current root secret: that `root` is
     /// current, that the epoch chain is intact and that the record is signed
     /// by the record key derived from `root`. Until this passes, nothing in a
@@ -395,7 +414,7 @@ impl AccountKeys {
     ) -> Result<()> {
         self.verify_signed(root)?;
         let credential_id_hash = CredentialIdHash::of(credential_id);
-        if self.find(&credential_id_hash).is_some() {
+        if self.find(&credential_id_hash).is_some() || credential_id_hash == recovery_slot_id() {
             return Err(Error::DuplicatePasskey);
         }
         if label.len() > MAX_LABEL_BYTES {
@@ -559,6 +578,15 @@ impl AccountKeys {
     /// Needs the unlocked root secret.
     pub fn set_recovery_key(&mut self, root: &RootSecret) -> Result<RecoveryKey> {
         self.verify_signed(root)?;
+        self.revision = self.next_revision()?;
+        let key = self.seal_new_recovery_key(root)?;
+        self.sign(root);
+        Ok(key)
+    }
+
+    /// Makes a recovery key and puts a slot for it, sealing `root` and bound
+    /// at the current epoch, in place of any earlier one. Doesn't sign.
+    fn seal_new_recovery_key(&mut self, root: &RootSecret) -> Result<RecoveryKey> {
         let key = RecoveryKey::generate();
         let prf = key.prf();
         let wrapped = WrappedSecret::seal(
@@ -568,8 +596,8 @@ impl AccountKeys {
             self.epoch,
             &recovery_slot_id(),
         )?;
-        self.revision = self.next_revision()?;
         let mut slot = RecoverySlot {
+            lookup_id: key.lookup_id(),
             wrapped,
             binding: Binding {
                 epoch: self.epoch,
@@ -578,7 +606,6 @@ impl AccountKeys {
         };
         slot.binding = self.bind(&prf, |l| recovery_binding_bytes(&self.account_id, l, &slot));
         self.recovery = Some(slot);
-        self.sign(root);
         Ok(key)
     }
 
@@ -615,7 +642,8 @@ impl AccountKeys {
     /// under the new keys.
     ///
     /// The recovery key, if there is one, keeps working: the new root is
-    /// sealed to it too.
+    /// sealed to it too. So plain rotation evicts nobody who has seen the
+    /// recovery key; [`remove_and_rotate`](Self::remove_and_rotate) does.
     ///
     /// Rotation does not evict a passkey: the new root is sealed to the same
     /// passkey public keys, and anything that kept a passkey's PRF output
@@ -626,21 +654,32 @@ impl AccountKeys {
     /// could have added its own), register a fresh credential, then call
     /// [`remove_and_rotate`](Self::remove_and_rotate) with every passkey the
     /// device used. Fresh credential first: with one synced passkey, removing
-    /// it first would leave none. Then call
-    /// [`set_recovery_key`](Self::set_recovery_key): the device held the root,
-    /// so it could have put in a recovery key of its own, which rotation
-    /// would re-seal to like any other.
+    /// it first would leave none.
     pub fn rotate(&mut self, current: &RootSecret) -> Result<RootSecret> {
-        self.remove_and_rotate(current, &[])
+        Ok(self.rotate_with(current, &[], false)?.0)
     }
 
     /// Removes `remove` and rotates, in one signed change, so the removed
     /// passkeys never receive the new root. Refuses to remove every passkey.
+    ///
+    /// If the account has a recovery key, this replaces it in the same change
+    /// and returns the new one to show the user: the device being evicted
+    /// held the root, so it could have put in a recovery key of its own, and
+    /// may have seen the user's. That also retires the old lookup ID.
     pub fn remove_and_rotate(
         &mut self,
         current: &RootSecret,
         remove: &[CredentialIdHash],
-    ) -> Result<RootSecret> {
+    ) -> Result<(RootSecret, Option<RecoveryKey>)> {
+        self.rotate_with(current, remove, true)
+    }
+
+    fn rotate_with(
+        &mut self,
+        current: &RootSecret,
+        remove: &[CredentialIdHash],
+        replace_recovery_key: bool,
+    ) -> Result<(RootSecret, Option<RecoveryKey>)> {
         // Only entries a root holder signed get the new secret.
         self.verify_signed(current)?;
         if remove.iter().any(|h| self.find(h).is_none()) {
@@ -678,7 +717,10 @@ impl AccountKeys {
                 ..p.clone()
             });
         }
-        if let Some(slot) = &self.recovery {
+        let mut recovery_key = None;
+        if self.recovery.is_some() && replace_recovery_key {
+            recovery_key = Some(next.seal_new_recovery_key(&root)?);
+        } else if let Some(slot) = &self.recovery {
             let wrapped = WrappedSecret::seal(
                 &root,
                 &slot.wrapped.public_key,
@@ -687,13 +729,14 @@ impl AccountKeys {
                 &recovery_slot_id(),
             )?;
             next.recovery = Some(RecoverySlot {
+                lookup_id: slot.lookup_id,
                 wrapped,
                 binding: slot.binding,
             });
         }
         next.sign(&root);
         *self = next;
-        Ok(root)
+        Ok((root, recovery_key))
     }
 
     /// The revision for the next change. The relay controls the stored value,
@@ -750,6 +793,9 @@ impl AccountKeys {
             return Err(Error::Malformed("no passkeys"));
         }
         for (i, p) in self.passkeys.iter().enumerate() {
+            if p.credential_id_hash == recovery_slot_id() {
+                return Err(Error::Malformed("reserved credential hash"));
+            }
             if self.passkeys[..i]
                 .iter()
                 .any(|q| q.credential_id_hash == p.credential_id_hash)
@@ -919,6 +965,7 @@ mod tests {
         // The recovery slot is signed too: one the relay adds is caught.
         let mut slotted = keys.clone();
         slotted.recovery = Some(RecoverySlot {
+            lookup_id: [1; 32],
             wrapped: keys.passkeys[0].wrapped.clone(),
             binding: keys.passkeys[0].binding,
         });
@@ -969,6 +1016,44 @@ mod tests {
         let mut long = keys.clone();
         long.passkeys[0].wrapped.ciphertext.push(0);
         assert_eq!(parse(&long), Err(Error::Malformed("wrapped secret")));
+        let mut reserved = keys.clone();
+        reserved.passkeys[0].credential_id_hash = recovery_slot_id();
+        assert_eq!(
+            parse(&reserved),
+            Err(Error::Malformed("reserved credential hash"))
+        );
+    }
+
+    #[test]
+    fn the_recovery_slots_credential_hash_cant_be_a_passkey() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let prf = crate::passkey::tests::test_prf(4);
+        assert_eq!(
+            keys.add_passkey_with_prf(&root, b"srssly/v4/recovery-key", &prf, "x"),
+            Err(Error::DuplicatePasskey)
+        );
+    }
+
+    /// What a relay checks before creating an account.
+    #[test]
+    fn self_signed_records_verify_at_any_epoch() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        assert_eq!(keys.verify_self_signed(), keys.verify(&root));
+        keys.rotate(&root).unwrap();
+        let known = keys.verify_self_signed().unwrap();
+        assert_eq!((known.epoch, known.revision), (1, keys.revision));
+
+        let mut relabelled = keys.clone();
+        relabelled.passkeys[0].label = "relay's".into();
+        assert_eq!(relabelled.verify_self_signed(), Err(Error::Tampered));
+
+        // Re-signed by another root: the chain no longer ends at its key.
+        let other = RootSecret::generate();
+        let mut forged = keys.clone();
+        let derived = other.derive(&keys.account_id);
+        forged.record_public_key = derived.record_public_key();
+        forged.sign(&other);
+        assert!(forged.verify_self_signed().is_err());
     }
 
     /// Fresh review finding 6: records from the relay are bounded.
@@ -1184,7 +1269,8 @@ mod tests {
         );
 
         let revision = keys.revision;
-        let new = keys.remove_and_rotate(&root, &[b_hash, c_hash]).unwrap();
+        let (new, no_recovery_key) = keys.remove_and_rotate(&root, &[b_hash, c_hash]).unwrap();
+        assert!(no_recovery_key.is_none());
         assert_eq!(keys.revision, revision + 1);
         assert_eq!(keys.unlock(&a).unwrap(), new);
         assert_eq!(
@@ -1193,12 +1279,12 @@ mod tests {
         );
         let a_hash = CredentialIdHash::of(a.credential_id());
         assert_eq!(
-            keys.remove_and_rotate(&new, &[a_hash]),
-            Err(Error::LastPasskey)
+            keys.remove_and_rotate(&new, &[a_hash]).err(),
+            Some(Error::LastPasskey)
         );
         assert_eq!(
-            keys.remove_and_rotate(&new, &[b_hash]),
-            Err(Error::UnknownPasskey)
+            keys.remove_and_rotate(&new, &[b_hash]).err(),
+            Some(Error::UnknownPasskey)
         );
         assert_eq!(AccountKeys::from_json(&keys.to_json()).unwrap(), keys);
     }
@@ -1224,11 +1310,48 @@ mod tests {
             root = keys.rotate(&root).unwrap();
             assert_eq!(keys.unlock_with_recovery_key(&recovery).unwrap(), root);
         }
-        let b_hash = CredentialIdHash::of(b.credential_id());
-        root = keys.remove_and_rotate(&root, &[b_hash]).unwrap();
         let back = AccountKeys::from_json(&keys.to_json()).unwrap();
         assert_eq!(back.unlock_with_recovery_key(&recovery).unwrap(), root);
         assert_eq!(back.recovery.as_ref().unwrap().binding.epoch, 0);
+    }
+
+    /// Fable's sync-design finding: the compromise path must not keep a
+    /// recovery key the evicted device could know.
+    #[test]
+    fn remove_and_rotate_replaces_the_recovery_key() {
+        let a = SoftPasskey::generate();
+        let b = SoftPasskey::generate();
+        let (mut keys, root) = AccountKeys::create(&a, "a").unwrap();
+        keys.add_passkey(&root, &b, "b").unwrap();
+        let old = keys.set_recovery_key(&root).unwrap();
+        let revision = keys.revision;
+        let b_hash = CredentialIdHash::of(b.credential_id());
+        let (root, new) = keys.remove_and_rotate(&root, &[b_hash]).unwrap();
+        let new = new.unwrap();
+        assert_eq!(keys.revision, revision + 1);
+        let back = AccountKeys::from_json(&keys.to_json()).unwrap();
+        assert_eq!(back.unlock_with_recovery_key(&new).unwrap(), root);
+        assert_eq!(
+            back.unlock_with_recovery_key(&old),
+            Err(Error::WrongRecoveryKey)
+        );
+        let slot = back.recovery.unwrap();
+        assert_eq!((slot.lookup_id, slot.binding.epoch), (new.lookup_id(), 1));
+    }
+
+    /// The relay indexes the slot's lookup ID; it's signed like the rest.
+    #[test]
+    fn recovery_slot_carries_a_signed_lookup_id() {
+        let (mut keys, root) = AccountKeys::create(&SoftPasskey::generate(), "a").unwrap();
+        let recovery = keys.set_recovery_key(&root).unwrap();
+        let slot = keys.recovery.as_ref().unwrap();
+        assert_eq!(slot.lookup_id, recovery.lookup_id());
+        assert_ne!(slot.lookup_id, recovery.prf().as_bytes()[..]);
+        let mut moved = keys.clone();
+        moved.recovery.as_mut().unwrap().lookup_id[0] ^= 1;
+        assert_eq!(moved.verify(&root), Err(Error::Tampered));
+        keys.rotate(&root).unwrap();
+        assert_eq!(keys.recovery.unwrap().lookup_id, recovery.lookup_id());
     }
 
     /// The relay can seal a root of its own to the stored recovery public
@@ -1578,6 +1701,7 @@ mod tests {
         };
         let prf = RecoveryKey::from_entropy(&std::array::from_fn(|i| 0x40 + i as u8)).prf();
         let slot = RecoverySlot {
+            lookup_id: [0; 32],
             wrapped: WrappedSecret {
                 public_key: *PasskeyKeyPair::from_prf(&prf).public_key(),
                 encapped_key: [0; 32],
