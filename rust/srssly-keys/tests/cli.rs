@@ -295,6 +295,8 @@ fn manage_passkeys() {
     }
 
     // Remove by credential ID hash, then by passkey file; never the last.
+    // `=` because a base64url hash can start with `-`, which clap would read
+    // as a flag.
     let hash = c["credential_id_hash"].as_str().unwrap();
     let removed = e.ok(&[
         "remove-passkey",
@@ -302,8 +304,7 @@ fn manage_passkeys() {
         "acct.json",
         "--device",
         "dev.json",
-        "--credential-id-hash",
-        hash,
+        &format!("--credential-id-hash={hash}"),
     ]);
     assert_eq!(removed["removed"], "yubikey");
     assert_eq!(
