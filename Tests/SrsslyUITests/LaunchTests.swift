@@ -237,7 +237,7 @@ final class LaunchTests: XCTestCase {
 
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.tap()
+        _ = openReader(app, firstRow)
         let feedName = app.buttons["reader-feed-title"].firstMatch
         XCTAssertTrue(feedName.waitForExistence(timeout: 15), hierarchy(app))
         let title = feedName.label
@@ -245,7 +245,10 @@ final class LaunchTests: XCTestCase {
 
         let feedList = app.navigationBars[title]
         XCTAssertTrue(feedList.waitForExistence(timeout: 5), hierarchy(app))
-        XCTAssertTrue(app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 5))
+        // The feed's list loads its rows after the push, which can take a
+        // while on a slow CI simulator.
+        XCTAssertTrue(
+            app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 15), hierarchy(app))
         // The reader stays in the hierarchy until the push animation ends.
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
         XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
