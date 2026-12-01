@@ -4,8 +4,8 @@ The sync relay: it stores each account's key record and encrypted sync records, 
 nothing else. The wire protocol is [`docs/sync-protocol.md`](../../docs/sync-protocol.md).
 
 ## Settings
-Each variable is also a flag (`SRSSLY_TRUSTED_PROXIES` is `--trusted-proxies`); `srssly-relay --help` lists them.
 
+Each variable is also a flag (`SRSSLY_TRUSTED_PROXIES` is `--trusted-proxies`); `srssly-relay --help` lists them.
 
 | Variable | Default | |
 | --- | --- | --- |
