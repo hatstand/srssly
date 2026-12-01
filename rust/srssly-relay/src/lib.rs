@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::routing::get;
 
-pub use auth::Signed;
+pub use auth::{Authed, Signed};
 pub use config::Config;
 pub use error::ApiError;
 pub use store::Store;
