@@ -1,0 +1,64 @@
+name: Deploy relay
+
+# On every push to main that touches the Rust workspace: run the Rust checks, build the relay
+# image into GHCR, then join the tailnet as an ephemeral tag:ci node (workload identity
+# federation, no stored secret) and tell marvin to roll to it.
+# One-time setup is in rust/srssly-relay/README.md, "Deploying to marvin".
+
+on:
+  push:
+    branches: [main]
+    paths: ["rust/**", "rust-toolchain.toml", "scripts/check-app-lib.sh", ".github/workflows/rust.yml", ".github/workflows/relay-deploy.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-srssly-relay
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/rust.yml
+
+  image:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: rust
+          file: rust/srssly-relay/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/hatstand/srssly-relay:${{ github.sha }}
+            ghcr.io/hatstand/srssly-relay:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    # The Tailscale trust credential accepts only this environment's subject, and the
+    # environment only accepts deployments from main.
+    environment: marvin
+    permissions:
+      id-token: write
+    steps:
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: marvin
+      # srssly-deploy's login shell on marvin is srssly-deploy (in deploy/), which accepts
+      # only a commit SHA.
+      - run: tailscale ssh srssly-deploy@marvin "$GITHUB_SHA"

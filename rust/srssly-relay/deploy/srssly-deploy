@@ -1,0 +1,45 @@
+#!/bin/bash
+# Login shell for the `srssly-deploy` user on marvin (see ../README.md). Tailscale SSH runs
+# `<shell> -c "<command>"`; the only command accepted is the 40-hex SHA of a commit on main.
+# The checkout lives in /srv/srssly; the stack's untracked .env sits beside compose.yaml.
+set -euo pipefail
+
+sha=${!#}
+if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
+  echo "usage: tailscale ssh srssly-deploy@marvin <commit sha on main>" >&2
+  exit 2
+fi
+
+cd /srv/srssly
+git fetch --quiet origin main
+if ! git merge-base --is-ancestor "$sha" origin/main; then
+  echo "$sha is not on main" >&2
+  exit 1
+fi
+git checkout --quiet --detach "$sha"
+cd rust/srssly-relay/deploy
+
+export SRSSLY_IMAGE=ghcr.io/hatstand/srssly-relay:$sha
+docker compose pull --quiet
+# A `docker compose up` run by hand here has no SRSSLY_IMAGE and falls back to the local
+# `srssly-relay` image; make that the deployed one so it recreates the same code.
+docker tag "$SRSSLY_IMAGE" srssly-relay
+
+# One relay at a time: the nonce cache and rate limits live in its memory. The restart takes
+# a second or so, and the edge's Caddy holds requests for up to 10s meanwhile.
+docker compose up --detach --no-build --remove-orphans
+
+# The image has no shell or curl, so ask from a throwaway container on the edge network.
+for _ in $(seq 30); do
+  if docker run --rm --network edge docker.io/curlimages/curl:8.11.1 \
+      -fsS --max-time 2 http://srssly-relay:8080/healthz; then
+    echo
+    echo "$sha" > /srv/srssly/DEPLOYED
+    docker compose ps
+    exit 0
+  fi
+  sleep 1
+done
+echo "relay at $sha did not answer /healthz" >&2
+docker compose logs --tail 50 relay >&2
+exit 1
