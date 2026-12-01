@@ -14,7 +14,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use srssly_keys::{AccountId, AccountKeys};
 
-use crate::{ApiError, Registration, Relay, Signed};
+use crate::{ApiError, Authed, Registration, Relay, Signed};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,15 +31,16 @@ pub async fn create(
     State(relay): State<Arc<Relay>>,
     signed: Signed,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let body: CreateAccount =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+    // The key to check the signature with is in the body.
+    let body: CreateAccount = serde_json::from_slice(signed.unverified_body())
+        .map_err(|e| ApiError::malformed(e.to_string()))?;
     // Stored exactly as received, so clients see the bytes that were signed.
     let json = body.keys.get();
     let keys = AccountKeys::from_json(json)?;
-    if keys.account_id != signed.account {
+    let authed = signed.verify(&relay, &keys.auth_public_key)?;
+    if keys.account_id != *authed.account() {
         return Err(ApiError::unauthorized());
     }
-    signed.verify(&relay, &keys.auth_public_key)?;
     let known = keys.verify_self_signed()?;
     if relay.config.registration == Registration::Closed {
         return Err(ApiError::new(
@@ -84,11 +85,10 @@ pub struct StoredKeys {
 /// `GET /v1/account/keys`.
 pub async fn get_keys(
     State(relay): State<Arc<Relay>>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<Json<StoredKeys>, ApiError> {
-    signed.verify_stored(&relay)?;
     let conn = relay.store.conn();
-    let found = load(&conn, "WHERE account_id = ?1", signed.account.as_bytes())?;
+    let found = load(&conn, "WHERE account_id = ?1", authed.account().as_bytes())?;
     let mut stored = found.ok_or_else(ApiError::unauthorized)?;
     stored.account = None;
     Ok(Json(stored))
