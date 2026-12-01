@@ -67,6 +67,33 @@ impl Store {
     }
 }
 
+/// Tombstones are compacted this long after they're written, in seconds.
+pub const TOMBSTONE_TTL: u64 = 180 * 86_400;
+
+impl Store {
+    /// Deletes expired pairing mailboxes and compacts old tombstones,
+    /// moving each account's compaction floor past them so cursors that
+    /// could have missed one get `reset_required`.
+    pub fn sweep(&self, now: u64) -> rusqlite::Result<()> {
+        let cutoff = now.saturating_sub(TOMBSTONE_TTL) as i64;
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM pairing WHERE expires <= ?1", [now as i64])?;
+        tx.execute(
+            "UPDATE accounts SET compaction_floor = max(compaction_floor, old.version)
+             FROM (SELECT account_id, max(version) AS version FROM records
+                   WHERE length(body) = 0 AND written < ?1 GROUP BY account_id) AS old
+             WHERE accounts.account_id = old.account_id",
+            [cutoff],
+        )?;
+        tx.execute(
+            "DELETE FROM records WHERE length(body) = 0 AND written < ?1",
+            [cutoff],
+        )?;
+        tx.commit()
+    }
+}
+
 fn new_generation(conn: &Connection) -> rusqlite::Result<[u8; 16]> {
     let generation: [u8; 16] = crate::random_bytes();
     conn.execute(
@@ -105,6 +132,43 @@ mod tests {
         let new = store.new_generation().unwrap();
         assert_ne!(old, new);
         assert_eq!(store.generation().unwrap(), new);
+    }
+
+    #[test]
+    fn sweeping_compacts_old_tombstones_and_mailboxes() {
+        let store = Store::open_in_memory().unwrap();
+        let now = 1_000 + TOMBSTONE_TTL;
+        store
+            .conn()
+            .execute_batch(
+                "INSERT INTO accounts (account_id, keys, revision, known_epoch, created, sequence)
+                     VALUES (x'01', '{}', 1, '{}', 0, 4);
+                 INSERT INTO records VALUES
+                     (x'01', x'a1', 1, x'', 999),
+                     (x'01', x'a2', 2, x'00', 0),
+                     (x'01', x'a3', 3, x'', 999),
+                     (x'01', x'a4', 4, x'', 1000);
+                 INSERT INTO pairing VALUES (x'b1', NULL, 1000), (x'b2', NULL, 2000000000);",
+            )
+            .unwrap();
+        store.sweep(now).unwrap();
+        let conn = store.conn();
+        let left: Vec<i64> = conn
+            .prepare("SELECT version FROM records ORDER BY version")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(left, [2, 4], "live records and young tombstones stay");
+        let floor: i64 = conn
+            .query_row("SELECT compaction_floor FROM accounts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(floor, 3);
+        let mailboxes: i64 = conn
+            .query_row("SELECT count(*) FROM pairing", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mailboxes, 1);
     }
 
     #[test]
