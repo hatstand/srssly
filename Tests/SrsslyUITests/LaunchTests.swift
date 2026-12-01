@@ -52,6 +52,18 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(swipe(pager, { $0.swipeRight() }) { (pager.value as? String) == first })
     }
 
+    /// Taps the button named `name` once it's on screen and hittable. Swipe
+    /// action and menu buttons appear only after an animation, and on a slow
+    /// CI simulator an immediate tap can find nothing or be dropped.
+    @MainActor
+    private func tapButton(_ app: XCUIApplication, _ name: String) {
+        let button = app.buttons[name].firstMatch
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, name)
+        button.tap()
+    }
+
     /// Swipes `pager` until `done` holds, up to three times. On a slow CI
     /// simulator a swipe that lands while the push animation or the first
     /// page's layout is still running can be dropped, so one isn't enough.
@@ -94,8 +106,8 @@ final class LaunchTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
 
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Hide Read"].firstMatch.tap()
+        tapButton(app, "Filter")
+        tapButton(app, "Hide Read")
         XCTAssertTrue(sameArticle.waitForNonExistence(timeout: 5), "Hide Read should remove it")
     }
 
@@ -110,11 +122,8 @@ final class LaunchTests: XCTestCase {
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.swipeLeft()
-        // Each button appears only once the swipe or menu animation has run.
         for name in ["Star", "Filter", "Starred"] {
-            let button = app.buttons[name].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 5), name)
-            button.tap()
+            tapButton(app, name)
         }
 
         let starred = app.descendants(matching: .any)["article-row"].firstMatch
@@ -129,8 +138,8 @@ final class LaunchTests: XCTestCase {
 
         // The filter is remembered across launches; put back the default
         // (Unread) for the other tests.
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Unread"].firstMatch.tap()
+        tapButton(app, "Filter")
+        tapButton(app, "Unread")
     }
 
     /// Tapping a feed in Subscriptions opens its page, and back returns to
