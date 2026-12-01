@@ -75,6 +75,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
 mod tests {
     use super::*;
     use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
     use axum::http::{Request, StatusCode};
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
@@ -122,7 +123,8 @@ mod tests {
 
     #[tokio::test]
     async fn signed_routes_refuse_unsigned_requests() {
-        let app = router(test_relay());
+        let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1));
+        let app = router(test_relay()).layer(MockConnectInfo(peer));
         for &(method, path, signed) in ROUTES {
             let request = Request::builder()
                 .method(method)
