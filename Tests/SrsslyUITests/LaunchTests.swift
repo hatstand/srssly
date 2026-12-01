@@ -60,7 +60,7 @@ final class LaunchTests: XCTestCase {
         let button = app.buttons[name].firstMatch
         let ready = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, name)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, "\(name)\n\(app.debugDescription)")
         button.tap()
     }
 
@@ -123,7 +123,11 @@ final class LaunchTests: XCTestCase {
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
         XCTAssertTrue(pager.waitForExistence(timeout: 15))
         // A back tap during the push animation can be dropped; try again.
-        let back = app.navigationBars.buttons.element(boundBy: 0)
+        // Found by the system back button's identifier: the list's own bar
+        // stays in the hierarchy under the reader, so "first nav bar button"
+        // can be one of the list's buttons instead.
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
         for _ in 0..<3 where pager.exists {
             back.tap()
             _ = pager.waitForNonExistence(timeout: 5)
