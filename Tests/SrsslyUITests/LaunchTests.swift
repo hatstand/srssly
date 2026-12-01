@@ -64,6 +64,24 @@ final class LaunchTests: XCTestCase {
         button.tap()
     }
 
+    /// Opens the Filter menu and picks `item`. A tap on Filter while the
+    /// list is still settling can be dropped, leaving the menu shut, so it
+    /// tries the menu up to three times.
+    @MainActor
+    private func pickFilter(_ app: XCUIApplication, _ item: String) {
+        let choice = app.buttons[item].firstMatch
+        let shown = NSPredicate(format: "exists == true AND hittable == true")
+        for _ in 0..<3 {
+            tapButton(app, "Filter")
+            let ready = XCTNSPredicateExpectation(predicate: shown, object: choice)
+            if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
+                choice.tap()
+                return
+            }
+        }
+        XCTFail("Filter menu never showed \(item)")
+    }
+
     /// Swipes `pager` until `done` holds, up to three times. On a slow CI
     /// simulator a swipe that lands while the push animation or the first
     /// page's layout is still running can be dropped, so one isn't enough.
@@ -106,8 +124,7 @@ final class LaunchTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
 
-        tapButton(app, "Filter")
-        tapButton(app, "Hide Read")
+        pickFilter(app, "Hide Read")
         XCTAssertTrue(sameArticle.waitForNonExistence(timeout: 5), "Hide Read should remove it")
     }
 
@@ -122,9 +139,8 @@ final class LaunchTests: XCTestCase {
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.swipeLeft()
-        for name in ["Star", "Filter", "Starred"] {
-            tapButton(app, name)
-        }
+        tapButton(app, "Star")
+        pickFilter(app, "Starred")
 
         let starred = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
@@ -138,8 +154,7 @@ final class LaunchTests: XCTestCase {
 
         // The filter is remembered across launches; put back the default
         // (Unread) for the other tests.
-        tapButton(app, "Filter")
-        tapButton(app, "Unread")
+        pickFilter(app, "Unread")
     }
 
     /// Tapping a feed in Subscriptions opens its page, and back returns to
