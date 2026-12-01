@@ -122,6 +122,9 @@ mod tests {
         ("PUT", "/v1/account/keys", true),
         ("POST", "/v1/records", true),
         ("GET", "/v1/changes", true),
+        ("POST", "/v1/pairing", false),
+        ("GET", "/v1/pairing/x", false),
+        ("PUT", "/v1/pairing/x", true),
     ];
 
     #[tokio::test]
