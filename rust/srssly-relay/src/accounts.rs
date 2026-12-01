@@ -14,6 +14,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use srssly_keys::{AccountId, AccountKeys, KnownEpoch};
 
+use crate::limits::{Bucket, ClientIp};
 use crate::{ApiError, Registration, Relay, Signed};
 
 #[derive(Deserialize)]
@@ -29,6 +30,7 @@ struct CreateAccount<'a> {
 /// `POST /v1/accounts`: signed with the new record's own auth key.
 pub async fn create(
     State(relay): State<Arc<Relay>>,
+    ClientIp(ip): ClientIp,
     signed: Signed,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let body: CreateAccount =
@@ -48,6 +50,7 @@ pub async fn create(
             "this relay isn't taking new accounts",
         ));
     }
+    relay.rate_limit(Bucket::SignUp(ip))?;
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
     let inserted = tx.execute(
@@ -170,8 +173,10 @@ pub async fn get_keys(
 /// unsigned: both look up the same index.
 pub async fn lookup(
     State(relay): State<Arc<Relay>>,
+    ClientIp(ip): ClientIp,
     Path(lookup): Path<String>,
 ) -> Result<Json<StoredKeys>, ApiError> {
+    relay.rate_limit(Bucket::Unsigned(ip))?;
     let lookup = B64.decode(&lookup).ok().filter(|l| l.len() == 32);
     let lookup = lookup.ok_or_else(|| ApiError::malformed("expected 32 bytes, base64url"))?;
     let conn = relay.store.conn();
