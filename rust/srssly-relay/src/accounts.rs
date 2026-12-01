@@ -29,15 +29,16 @@ pub async fn create(
     State(relay): State<Arc<Relay>>,
     signed: Signed,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let body: CreateAccount =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+    // The key to check the signature with is in the body.
+    let body: CreateAccount = serde_json::from_slice(signed.unverified_body())
+        .map_err(|e| ApiError::malformed(e.to_string()))?;
     // Stored exactly as received, so clients see the bytes that were signed.
     let json = body.keys.get();
     let keys = AccountKeys::from_json(json)?;
-    if keys.account_id != signed.account {
+    let authed = signed.verify(&relay, &keys.auth_public_key)?;
+    if keys.account_id != *authed.account() {
         return Err(ApiError::unauthorized());
     }
-    signed.verify(&relay, &keys.auth_public_key)?;
     let known = keys.verify_self_signed()?;
     if relay.config.registration == Registration::Closed {
         return Err(ApiError::new(
