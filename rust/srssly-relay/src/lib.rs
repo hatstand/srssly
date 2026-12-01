@@ -4,8 +4,10 @@
 
 mod accounts;
 mod auth;
+mod b64;
 mod config;
 mod error;
+mod records;
 pub mod store;
 #[cfg(test)]
 mod testing;
@@ -59,6 +61,7 @@ pub fn router(relay: Arc<Relay>) -> Router {
             "/v1/account/keys",
             get(accounts::get_keys).put(accounts::put_keys),
         )
+        .route("/v1/records", post(records::write))
         .route("/v1/passkeys/{lookup}", get(accounts::lookup))
         .route("/v1/recovery/{lookup}", get(accounts::lookup))
         .with_state(relay)
