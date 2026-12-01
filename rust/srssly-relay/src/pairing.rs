@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::accounts::sql_int;
 use crate::b64::B64Bytes;
 use crate::limits::{Bucket, ClientIp};
-use crate::{ApiError, Relay, Signed};
+use crate::{ApiError, Authed, Relay};
 
 /// How long a mailbox lives.
 pub const MAILBOX_TTL: Duration = Duration::from_secs(600);
@@ -48,12 +48,11 @@ struct Drop {
 pub async fn put(
     State(relay): State<Arc<Relay>>,
     Path(mailbox): Path<String>,
-    signed: Signed,
+    authed: Authed,
 ) -> Result<StatusCode, ApiError> {
-    signed.verify_stored(&relay)?;
     let mailbox = parse(&mailbox)?;
     let drop: Drop =
-        serde_json::from_slice(&signed.body).map_err(|e| ApiError::malformed(e.to_string()))?;
+        serde_json::from_slice(authed.body()).map_err(|e| ApiError::malformed(e.to_string()))?;
     if drop.sealed.0.is_empty() || drop.sealed.0.len() > MAX_SEALED {
         return Err(ApiError::malformed("sealed payload size"));
     }
