@@ -57,3 +57,16 @@ jobs:
         run: |
           pip install cryptography==50.0.1
           python srssly-keys/scripts/known_answers.py
+
+  relay-image:
+    name: Relay image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f rust/srssly-relay/Dockerfile -t srssly-relay rust
+      - name: Start it and ask for /healthz
+        run: |
+          docker run -d --name relay -p 127.0.0.1:8080:8080 -e SRSSLY_ORIGIN=https://relay.test srssly-relay
+          for _ in 1 2 3 4 5; do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          docker stop relay
+          test "$(docker inspect relay --format '{{.State.ExitCode}}')" = 0

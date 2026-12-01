@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use srssly_relay::Config;
 
 /// The Srssly sync relay. Every flag can also be set by its `SRSSLY_*`
@@ -10,11 +10,19 @@ use srssly_relay::Config;
 struct Cli {
     #[command(flatten)]
     config: Config,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// After restoring a backup: makes cursors from before it reset.
+    NewGeneration,
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let config = Cli::parse().config;
+    let Cli { config, command } = Cli::parse();
     let store = match srssly_relay::Store::open(&config.database) {
         Ok(store) => store,
         Err(e) => {
@@ -22,6 +30,18 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    match command {
+        None => {}
+        Some(Command::NewGeneration) => {
+            return match store.new_generation() {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("srssly-relay: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    }
     let listener = match tokio::net::TcpListener::bind(config.listen).await {
         Ok(listener) => listener,
         Err(e) => {
