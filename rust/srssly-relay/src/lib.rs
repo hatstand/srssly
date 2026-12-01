@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::routing::get;
 
+pub use auth::Signed;
 pub use config::Config;
 pub use error::ApiError;
 pub use store::Store;
@@ -20,7 +21,6 @@ pub use store::Store;
 pub struct Relay {
     pub config: Config,
     pub store: Store,
-    #[allow(dead_code)] // Used by the signature check in the next change.
     nonces: Mutex<auth::NonceCache>,
     /// Unix time in seconds; tests replace it.
     pub now: fn() -> u64,
