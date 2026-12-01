@@ -25,12 +25,19 @@ pub struct TestRelay {
 
 impl TestRelay {
     pub fn new(registration: Registration) -> Self {
-        let config = Config {
+        Self::configured(|c| c.registration = registration)
+    }
+
+    /// A relay whose test config `f` adjusts.
+    pub fn configured(f: impl FnOnce(&mut Config)) -> Self {
+        let mut config = Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             origin: ORIGIN.into(),
             database: ":memory:".into(),
-            registration,
+            registration: Registration::Open,
+            quota: Default::default(),
         };
+        f(&mut config);
         let mut relay =
             Arc::into_inner(Relay::new(config, Store::open_in_memory().unwrap())).unwrap();
         relay.now = || NOW;

@@ -69,9 +69,31 @@ pub async fn write(
     let now = sql_int((relay.now)())?;
     let mut conn = relay.store.conn();
     let tx = conn.transaction()?;
+    let usage = |tx: &rusqlite::Transaction| -> rusqlite::Result<(i64, i64)> {
+        tx.query_row(
+            "SELECT (SELECT count(*) FROM records WHERE account_id = ?1), record_bytes
+             FROM accounts WHERE account_id = ?1",
+            [signed.account.as_bytes()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    };
+    let (records_before, bytes_before) = usage(&tx)?;
     let mut results = Vec::with_capacity(batch.writes.len());
     for w in batch.writes {
         results.push(apply(&tx, &signed.account, w, now)?);
+    }
+    // Over quota, only writes that don't add records or bytes go through,
+    // so an account can still delete and shrink.
+    let (records, bytes) = usage(&tx)?;
+    let quota = relay.config.quota;
+    if (records > quota.records && records > records_before)
+        || (bytes > quota.bytes && bytes > bytes_before)
+    {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "quota_exceeded",
+            "the account is full",
+        ));
     }
     tx.commit()?;
     Ok(Json(serde_json::json!({ "results": results })))
@@ -458,5 +480,38 @@ mod tests {
 
         assert_eq!(a.changes("?cursor=AAAA").await.1["error"], "malformed");
         assert_eq!(a.changes("?since=0").await.1["error"], "malformed");
+    }
+
+    #[tokio::test]
+    async fn writes_past_the_quota_are_refused() {
+        let t = TestRelay::configured(|c| {
+            c.quota = crate::Quota {
+                records: 2,
+                bytes: 1024,
+            }
+        });
+        let (keys, root) = t.account().await;
+        let a = Account { t, keys, root };
+        let quota = |(status, json): (StatusCode, Value)| {
+            status == StatusCode::PAYLOAD_TOO_LARGE && json["error"] == "quota_exceeded"
+        };
+        let big = json!([{"id": id(1), "expected_version": 0, "body": body(1, 4096)}]);
+        assert!(quota(a.write(big).await));
+        let (status, _) = a
+            .write(json!([
+                {"id": id(1), "expected_version": 0, "body": body(1, 256)},
+                {"id": id(2), "expected_version": 0, "body": body(2, 256)},
+            ]))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let third = json!([{"id": id(3), "expected_version": 0, "body": ""}]);
+        assert!(quota(a.write(third).await));
+        // Shrinking and deleting still work at the limit.
+        let (_, json) = a
+            .write(json!([{"id": id(1), "expected_version": 1, "body": ""}]))
+            .await;
+        assert_eq!(json["results"][0]["status"], "ok");
+        // Reads still work.
+        assert_eq!(a.changes("").await.0, StatusCode::OK);
     }
 }
