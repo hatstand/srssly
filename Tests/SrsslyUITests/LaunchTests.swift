@@ -40,9 +40,7 @@ final class LaunchTests: XCTestCase {
 
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.tap()
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        let pager = openReader(app, firstRow)
         let first = pager.value as? String
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, "")
@@ -82,6 +80,19 @@ final class LaunchTests: XCTestCase {
         XCTFail("Filter menu never showed \(item)")
     }
 
+    /// Taps `row` until the reader opens, up to three times. A tap that
+    /// lands while the list is still settling after launch can be dropped.
+    @MainActor
+    private func openReader(_ app: XCUIApplication, _ row: XCUIElement) -> XCUIElement {
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        for _ in 0..<3 {
+            row.tap()
+            if pager.waitForExistence(timeout: 10) { return pager }
+        }
+        XCTFail("The reader never opened\n\(app.debugDescription)")
+        return pager
+    }
+
     /// Swipes `pager` until `done` holds, up to three times. On a slow CI
     /// simulator a swipe that lands while the push animation or the first
     /// page's layout is still running can be dropped, so one isn't enough.
@@ -119,9 +130,7 @@ final class LaunchTests: XCTestCase {
             .matching(NSPredicate(format: "label == %@", title)).firstMatch
         // Opening it marks it read. (Swipe actions are avoided here: a fast
         // swipe can fire the action without showing its button.)
-        sameArticle.tap()
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        let pager = openReader(app, sameArticle)
         // A back tap during the push animation can be dropped; try again.
         // Found by the system back button's identifier: the list's own bar
         // stays in the hierarchy under the reader, so "first nav bar button"
@@ -154,9 +163,7 @@ final class LaunchTests: XCTestCase {
 
         let starred = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
-        starred.tap()
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        let pager = openReader(app, starred)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
         XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { !pager.exists })
