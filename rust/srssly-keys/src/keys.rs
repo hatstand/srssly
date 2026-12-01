@@ -12,6 +12,7 @@ use crate::{b64, random_bytes};
 
 // Children of this module can read the root secret's bytes; nothing else can.
 pub(crate) mod envelope;
+pub(crate) mod keyring;
 pub(crate) mod record;
 pub(crate) mod recovery;
 pub(crate) mod wrap;

@@ -27,12 +27,10 @@ impl RecordIdKey {
     }
 
     /// For the keyring, which stores the key sealed.
-    #[allow(dead_code)] // Used by the keyring in the next change.
     pub(crate) fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
-    #[allow(dead_code)] // Used by the keyring in the next change.
     pub(crate) fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
