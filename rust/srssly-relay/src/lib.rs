@@ -8,6 +8,7 @@ mod b64;
 mod config;
 mod error;
 mod limits;
+mod pairing;
 mod records;
 pub mod store;
 #[cfg(test)]
@@ -66,6 +67,8 @@ pub fn router(relay: Arc<Relay>) -> Router {
         )
         .route("/v1/records", post(records::write))
         .route("/v1/changes", get(records::changes))
+        .route("/v1/pairing", post(pairing::open))
+        .route("/v1/pairing/{mailbox}", get(pairing::get).put(pairing::put))
         .route("/v1/passkeys/{lookup}", get(accounts::lookup))
         .route("/v1/recovery/{lookup}", get(accounts::lookup))
         .with_state(relay)
