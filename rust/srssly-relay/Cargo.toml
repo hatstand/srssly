@@ -1,0 +1,21 @@
+[package]
+name = "srssly-relay"
+version = "0.1.0"
+edition = "2024"
+description = "Srssly sync relay: stores key records and encrypted sync records"
+publish = false
+
+[dependencies]
+axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+getrandom = "0.4.3"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tempfile = "3.27.0"
+tower = { version = "0.5.3", features = ["util"] }
