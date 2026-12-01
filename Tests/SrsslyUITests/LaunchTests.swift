@@ -40,9 +40,7 @@ final class LaunchTests: XCTestCase {
 
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.tap()
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        let pager = openReader(app, firstRow)
         let first = pager.value as? String
         XCTAssertNotNil(first)
         XCTAssertNotEqual(first, "")
@@ -50,6 +48,55 @@ final class LaunchTests: XCTestCase {
 
         XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { (pager.value as? String) != first })
         XCTAssertTrue(swipe(pager, { $0.swipeRight() }) { (pager.value as? String) == first })
+    }
+
+    /// Taps the button named `name` once it's on screen and hittable. Swipe
+    /// action and menu buttons appear only after an animation, and on a slow
+    /// CI simulator an immediate tap can find nothing or be dropped.
+    @MainActor
+    private func tapButton(_ app: XCUIApplication, _ name: String) {
+        let button = app.buttons[name].firstMatch
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, "\(name)\n\(app.debugDescription)")
+        button.tap()
+    }
+
+    /// Opens the Filter menu and picks `item`. A tap on Filter while the
+    /// list is still settling can be dropped, leaving the menu shut, so it
+    /// tries the menu up to three times.
+    @MainActor
+    private func pickFilter(_ app: XCUIApplication, _ item: String) {
+        let choice = app.buttons[item].firstMatch
+        let shown = NSPredicate(format: "exists == true AND hittable == true")
+        let filter = app.buttons["Filter"].firstMatch
+        for _ in 0..<3 {
+            // Filter can stay unhittable for a while as the list settles
+            // (after a swipe action or coming back from the reader), so wait
+            // without failing and let the next try catch it.
+            let filterReady = XCTNSPredicateExpectation(predicate: shown, object: filter)
+            guard XCTWaiter().wait(for: [filterReady], timeout: 10) == .completed else { continue }
+            filter.tap()
+            let ready = XCTNSPredicateExpectation(predicate: shown, object: choice)
+            if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
+                choice.tap()
+                return
+            }
+        }
+        XCTFail("Filter menu never showed \(item)\n\(app.debugDescription)")
+    }
+
+    /// Taps `row` until the reader opens, up to three times. A tap that
+    /// lands while the list is still settling after launch can be dropped.
+    @MainActor
+    private func openReader(_ app: XCUIApplication, _ row: XCUIElement) -> XCUIElement {
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        for _ in 0..<3 {
+            row.tap()
+            if pager.waitForExistence(timeout: 10) { return pager }
+        }
+        XCTFail("The reader never opened\n\(app.debugDescription)")
+        return pager
     }
 
     /// Swipes `pager` until `done` holds, up to three times. On a slow CI
@@ -89,13 +136,20 @@ final class LaunchTests: XCTestCase {
             .matching(NSPredicate(format: "label == %@", title)).firstMatch
         // Opening it marks it read. (Swipe actions are avoided here: a fast
         // swipe can fire the action without showing its button.)
-        sameArticle.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["reader-pager"].firstMatch.waitForExistence(timeout: 15))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(sameArticle.waitForExistence(timeout: 5), "Reading an article shouldn't pull it out of the list")
+        let pager = openReader(app, sameArticle)
+        // A back tap during the push animation can be dropped; try again.
+        // Found by the system back button's identifier: the list's own bar
+        // stays in the hierarchy under the reader, so "first nav bar button"
+        // can be one of the list's buttons instead.
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<3 where pager.exists {
+            back.tap()
+            _ = pager.waitForNonExistence(timeout: 5)
+        }
+        XCTAssertTrue(sameArticle.waitForExistence(timeout: 10), "Reading an article shouldn't pull it out of the list")
 
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Hide Read"].firstMatch.tap()
+        pickFilter(app, "Hide Read")
         XCTAssertTrue(sameArticle.waitForNonExistence(timeout: 5), "Hide Read should remove it")
     }
 
@@ -109,16 +163,19 @@ final class LaunchTests: XCTestCase {
         // Star one article and show only starred ones, so it's the last.
         let firstRow = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.swipeLeft()
-        app.buttons["Star"].firstMatch.tap()
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Starred"].firstMatch.tap()
+        // A swipe right after launch can be dropped; swipe until Star shows.
+        let star = app.buttons["Star"].firstMatch
+        let starShown = NSPredicate(format: "exists == true AND hittable == true")
+        for _ in 0..<3 where !(star.exists && star.isHittable) {
+            firstRow.swipeLeft()
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: starShown, object: star)], timeout: 5)
+        }
+        tapButton(app, "Star")
+        pickFilter(app, "Starred")
 
         let starred = app.descendants(matching: .any)["article-row"].firstMatch
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
-        starred.tap()
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 15))
+        let pager = openReader(app, starred)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
 
         XCTAssertTrue(swipe(pager, { $0.swipeLeft() }) { !pager.exists })
@@ -126,8 +183,7 @@ final class LaunchTests: XCTestCase {
 
         // The filter is remembered across launches; put back the default
         // (Unread) for the other tests.
-        app.buttons["Filter"].firstMatch.tap()
-        app.buttons["Unread"].firstMatch.tap()
+        pickFilter(app, "Unread")
     }
 
     /// Tapping a feed in Subscriptions opens its page, and back returns to
@@ -166,7 +222,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         firstRow.tap()
         let feedName = app.buttons["reader-feed-title"].firstMatch
-        XCTAssertTrue(feedName.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(feedName.waitForExistence(timeout: 15), app.debugDescription)
         let title = feedName.label
         feedName.tap()
 
