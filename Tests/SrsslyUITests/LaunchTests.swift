@@ -69,15 +69,21 @@ final class LaunchTests: XCTestCase {
     private func pickFilter(_ app: XCUIApplication, _ item: String) {
         let choice = app.buttons[item].firstMatch
         let shown = NSPredicate(format: "exists == true AND hittable == true")
+        let filter = app.buttons["Filter"].firstMatch
         for _ in 0..<3 {
-            tapButton(app, "Filter")
+            // Filter can stay unhittable for a while as the list settles
+            // (after a swipe action or coming back from the reader), so wait
+            // without failing and let the next try catch it.
+            let filterReady = XCTNSPredicateExpectation(predicate: shown, object: filter)
+            guard XCTWaiter().wait(for: [filterReady], timeout: 10) == .completed else { continue }
+            filter.tap()
             let ready = XCTNSPredicateExpectation(predicate: shown, object: choice)
             if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
                 choice.tap()
                 return
             }
         }
-        XCTFail("Filter menu never showed \(item)")
+        XCTFail("Filter menu never showed \(item)\n\(app.debugDescription)")
     }
 
     /// Taps `row` until the reader opens, up to three times. A tap that
