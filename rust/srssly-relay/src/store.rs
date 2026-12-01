@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 /// Schema migrations, in order. Opening applies those past the database's
 /// `user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema-2.sql")];
 
 /// The relay's SQLite database: one connection, one writer.
 pub struct Store {
@@ -95,6 +95,25 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Makes a single-use invite token for `SRSSLY_REGISTRATION=invite`
+    /// and returns it, base64url. Only its hash is stored.
+    pub fn new_invite(&self, now: u64) -> rusqlite::Result<String> {
+        use base64::Engine as _;
+        let token: [u8; 16] = crate::random_bytes();
+        self.conn().execute(
+            "INSERT INTO invites (token_hash, created) VALUES (?1, ?2)",
+            params![invite_hash(&token), now as i64],
+        )?;
+        Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(token))
+    }
+}
+
+pub fn invite_hash(token: &[u8]) -> [u8; 32] {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(token).into()
+}
+
 fn new_generation(conn: &Connection) -> rusqlite::Result<[u8; 16]> {
     let generation: [u8; 16] = crate::random_bytes();
     conn.execute(
@@ -124,6 +143,19 @@ mod tests {
             .pragma_query_value(None, "journal_mode", |r| r.get(0))
             .unwrap();
         assert_eq!(mode, "wal");
+    }
+
+    #[test]
+    fn upgrades_a_version_1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("relay.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.pragma_update(None, "user_version", 1).unwrap();
+        drop(old);
+        let store = Store::open(&path).unwrap();
+        let token = store.new_invite(0).unwrap();
+        assert_eq!(token.len(), 22);
     }
 
     #[test]

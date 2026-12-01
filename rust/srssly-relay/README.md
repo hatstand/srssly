@@ -12,8 +12,11 @@ Each variable is also a flag (`SRSSLY_TRUSTED_PROXIES` is `--trusted-proxies`); 
 | `SRSSLY_ORIGIN` | required | Public origin, e.g. `https://srssly.purplehatstands.com`. Signatures cover it. |
 | `SRSSLY_LISTEN` | `0.0.0.0:8080` | |
 | `SRSSLY_DATABASE` | `srssly-relay.db` (`/data/relay.db` in the image) | SQLite, WAL mode. |
-| `SRSSLY_REGISTRATION` | `closed` | `open` or `closed`. |
+| `SRSSLY_REGISTRATION` | `closed` | `open`, `invite` or `closed`. |
 | `SRSSLY_TRUSTED_PROXIES` | none | IPs or CIDRs whose `X-Forwarded-For` names the client. |
+
+`srssly-relay invite` prints a single-use sign-up token for `invite` mode (on marvin:
+`docker compose run --rm --no-deps relay invite`); the app sends it as `"invite"`.
 
 `srssly-relay new-generation` changes the store generation and exits: run it after restoring
 a backup, so every device fetches from scratch and merges instead of trusting old cursors.

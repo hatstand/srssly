@@ -18,6 +18,8 @@ struct Cli {
 enum Command {
     /// After restoring a backup: makes cursors from before it reset.
     NewGeneration,
+    /// Prints a single-use sign-up token for `--registration invite`.
+    Invite,
 }
 
 #[tokio::main]
@@ -35,6 +37,19 @@ async fn main() -> ExitCode {
         Some(Command::NewGeneration) => {
             return match store.new_generation() {
                 Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("srssly-relay: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(Command::Invite) => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            return match store.new_invite(now.map_or(0, |d| d.as_secs())) {
+                Ok(token) => {
+                    println!("{token}");
+                    ExitCode::SUCCESS
+                }
                 Err(e) => {
                     eprintln!("srssly-relay: {e}");
                     ExitCode::FAILURE
