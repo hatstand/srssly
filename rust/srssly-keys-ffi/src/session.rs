@@ -1,12 +1,12 @@
 //! An unlocked account: its ID and root secret. The app gets one by creating
-//! an account with a passkey, unlocking with a passkey, or loading the root
-//! secret it kept in the Keychain, and uses it to sign requests and seal
-//! records.
+//! an account with a passkey, unlocking with a passkey, or opening the sealed
+//! root it kept in the Keychain, and uses it to sign requests and seal
+//! records. The raw root secret never crosses into Swift.
 
 use std::sync::Arc;
 
 use srssly_keys::{AccountId, AccountKeys, PRF_INPUT, PrfOutput, RootSecret};
-use zeroize::Zeroize as _;
+use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::KeysError;
 
@@ -81,23 +81,30 @@ pub fn unlock_with_passkey(
     }))
 }
 
-/// A session from the root secret the app kept in the Keychain, checked
-/// against the account's current key record.
+/// A session from the root the app sealed with [`Session::seal_for_device`]
+/// and kept in the Keychain, checked against the account's current key record.
 #[uniffi::export]
-pub fn session_from_keychain(
+pub fn session_from_device_seal(
     keys_json: String,
-    root_secret: Vec<u8>,
+    sealed_root: Vec<u8>,
+    device_secret: Vec<u8>,
+    context: Vec<u8>,
 ) -> Result<Arc<Session>, KeysError> {
     let keys = AccountKeys::from_json(&keys_json)?;
-    let root = take_32(root_secret)
-        .and_then(|mut b| RootSecret::from_bytes(&mut b))
-        .ok_or_else(|| KeysError::malformed("root secret"))?;
+    let secret = device_secret_bytes(device_secret)?;
+    let root = RootSecret::open_device_seal(&keys.account_id, &secret, &context, &sealed_root)?;
     keys.verify(&root)?;
     Ok(Arc::new(Session {
         account: keys.account_id,
         epoch: keys.epoch,
         root,
     }))
+}
+
+fn device_secret_bytes(bytes: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, KeysError> {
+    take_32(bytes)
+        .map(Zeroizing::new)
+        .ok_or_else(|| KeysError::malformed("device secret"))
 }
 
 #[uniffi::export]
@@ -110,9 +117,18 @@ impl Session {
         self.epoch
     }
 
-    /// The raw root secret, only for storing in the Keychain.
-    pub fn root_secret_for_keychain(&self) -> Vec<u8> {
-        self.root.export().to_vec()
+    /// The root secret sealed for this device, to keep in the Keychain.
+    /// `device_secret` is the ECDH shared secret between the app's Secure
+    /// Enclave key and an ephemeral key whose public key is `context`.
+    pub fn seal_for_device(
+        &self,
+        device_secret: Vec<u8>,
+        context: Vec<u8>,
+    ) -> Result<Vec<u8>, KeysError> {
+        let secret = device_secret_bytes(device_secret)?;
+        Ok(self
+            .root
+            .seal_for_device(&self.account, &secret, &context)?)
     }
 }
 
@@ -136,10 +152,11 @@ mod tests {
             unlock_with_passkey(new.keys_json.clone(), b"cred".to_vec(), prf_bytes(1)).unwrap();
         assert_eq!(unlocked.account_id(), new.session.account_id());
         assert_eq!(unlocked.epoch(), 0);
-        assert_eq!(
-            unlocked.root_secret_for_keychain(),
-            new.session.root_secret_for_keychain()
-        );
+        // Same root: what one seals, the other's account opens.
+        let sealed = unlocked
+            .seal_for_device(prf_bytes(5), b"e".to_vec())
+            .unwrap();
+        session_from_device_seal(new.keys_json, sealed, prf_bytes(5), b"e".to_vec()).unwrap();
     }
 
     #[test]
@@ -152,15 +169,31 @@ mod tests {
     }
 
     #[test]
-    fn the_keychain_copy_restores_the_session() {
+    fn the_sealed_root_restores_the_session() {
         let new = create_account(b"cred".to_vec(), prf_bytes(1), "iPhone".into()).unwrap();
-        let root = new.session.root_secret_for_keychain();
-        let restored = session_from_keychain(new.keys_json.clone(), root).unwrap();
+        let sealed = new
+            .session
+            .seal_for_device(prf_bytes(5), b"e".to_vec())
+            .unwrap();
+        let restored = session_from_device_seal(
+            new.keys_json.clone(),
+            sealed.clone(),
+            prf_bytes(5),
+            b"e".to_vec(),
+        )
+        .unwrap();
         assert_eq!(restored.account_id(), new.session.account_id());
+        let wrong =
+            session_from_device_seal(new.keys_json.clone(), sealed, prf_bytes(6), b"e".to_vec());
+        assert_eq!(code(wrong.err().unwrap()), "decryption_failed");
+        // A root sealed for another account's ID doesn't open here.
         let other = create_account(b"cred".to_vec(), prf_bytes(1), "iPhone".into()).unwrap();
-        let mismatch =
-            session_from_keychain(new.keys_json, other.session.root_secret_for_keychain());
-        assert_eq!(code(mismatch.err().unwrap()), "wrong_root_secret");
+        let theirs = other
+            .session
+            .seal_for_device(prf_bytes(5), b"e".to_vec())
+            .unwrap();
+        let mismatch = session_from_device_seal(new.keys_json, theirs, prf_bytes(5), b"e".to_vec());
+        assert_eq!(code(mismatch.err().unwrap()), "decryption_failed");
     }
 
     #[test]
@@ -168,8 +201,12 @@ mod tests {
         let short = create_account(b"cred".to_vec(), vec![1; 31], "x".into());
         assert_eq!(code(short.err().unwrap()), "malformed");
         let new = create_account(b"cred".to_vec(), prf_bytes(1), "x".into()).unwrap();
-        let zeros = session_from_keychain(new.keys_json, vec![0; 32]);
+        let zeros = new.session.seal_for_device(vec![0; 32], vec![]);
         assert_eq!(code(zeros.err().unwrap()), "malformed");
+        let short = new
+            .session
+            .seal_for_device(prf_bytes(5)[..31].to_vec(), vec![]);
+        assert_eq!(code(short.err().unwrap()), "malformed");
     }
 
     #[test]

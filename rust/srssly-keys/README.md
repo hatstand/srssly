@@ -14,9 +14,12 @@ cargo run -q -p srssly-keys --features cli -- --help # the CLI
 ## How it works
 
 Each account has one random 32-byte **root secret**. It never leaves a device
-unencrypted. `RootSecret` has no public way to read its bytes; code that must
-store them (the platform keychain, the CLI's test device file) enables the
-`export-root-secret` feature and calls `RootSecret::export`. `RecoveryKey::words`
+unencrypted. `RootSecret` has no public way to read its bytes. An app keeps
+it sealed to a device key instead (`RootSecret::seal_for_device`: AES-256-GCM
+under `HKDF-SHA256(salt="srssly/v4/device-seal", ikm=device secret,
+info=context)`; on iOS the device secret is an ECDH shared secret with a
+Secure Enclave key), so the app never holds the raw bytes. Only the CLI's test
+device file enables the `export-root-secret` feature and calls `RootSecret::export`. `RecoveryKey::words`
 has a feature of its own, `show-recovery-key`, since the words unlock the secret.
 Every way of making a `RootSecret` (generating, unsealing,
 raw bytes) rejects bytes with fewer than 8 distinct values. That can't prove a

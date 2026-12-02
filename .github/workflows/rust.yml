@@ -27,11 +27,12 @@ jobs:
       - run: cargo test --locked
       - name: Check the app library has no test-only code
         run: |
-          # The guard: the FFI crate may enable only export-root-secret, which
-          # the app needs to keep the unlocked root in the Keychain. Allowing
-          # show-recovery-key is a deliberate change for the recovery key screen.
+          # The guard: the FFI crate enables no srssly-keys feature. The app
+          # keeps the root sealed to its Secure Enclave key, so it never needs
+          # export-root-secret. Allowing show-recovery-key is a deliberate
+          # change for the recovery key screen.
           features=$(cargo tree --locked -p srssly-keys-ffi -e features -i srssly-keys)
-          if grep -E 'srssly-keys feature "(cli|soft-passkey|show-recovery-key)"' <<<"$features"; then
+          if grep -E 'srssly-keys feature "(cli|soft-passkey|show-recovery-key|export-root-secret)"' <<<"$features"; then
             echo "srssly-keys-ffi enables a test-only srssly-keys feature" >&2
             exit 1
           fi

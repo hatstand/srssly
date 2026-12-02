@@ -8,7 +8,7 @@
 mod session;
 
 pub use session::{
-    NewAccount, Session, create_account, prf_input, session_from_keychain, unlock_with_passkey,
+    NewAccount, Session, create_account, prf_input, session_from_device_seal, unlock_with_passkey,
 };
 
 uniffi::setup_scaffolding!();
