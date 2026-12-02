@@ -31,6 +31,16 @@ impl TestRelay {
 
     /// A relay whose test config `f` adjusts.
     pub fn configured(f: impl FnOnce(&mut Config)) -> Self {
+        Self::build(f, true)
+    }
+
+    /// A relay whose feed proxy may fetch from loopback, for tests that run
+    /// their own upstream server.
+    pub fn local_fetch() -> Self {
+        Self::build(|_| {}, false)
+    }
+
+    fn build(f: impl FnOnce(&mut Config), public_only: bool) -> Self {
         let mut config = Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             origin: ORIGIN.into(),
@@ -38,11 +48,13 @@ impl TestRelay {
             registration: Registration::Open,
             quota: Default::default(),
             trusted_proxies: Vec::new(),
+            web_dir: None,
         };
         f(&mut config);
         let mut relay =
             Arc::into_inner(Relay::new(config, Store::open_in_memory().unwrap())).unwrap();
         relay.now = || NOW;
+        relay.fetcher = crate::fetch::Fetcher::new(public_only);
         let relay = Arc::new(relay);
         let peer = std::net::SocketAddr::from(([192, 0, 2, 1], 1234));
         let app = router(relay.clone()).layer(MockConnectInfo(peer));

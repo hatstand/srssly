@@ -24,6 +24,9 @@ pub struct Config {
     /// `X-Forwarded-For` names the client.
     #[arg(long, env = "SRSSLY_TRUSTED_PROXIES", value_delimiter = ',', value_parser = parse_net)]
     pub trusted_proxies: Vec<IpNet>,
+    /// The web client's built files, served at `/` when set.
+    #[arg(long, env = "SRSSLY_WEB_DIR")]
+    pub web_dir: Option<PathBuf>,
 }
 
 /// What one account may store.
@@ -91,6 +94,7 @@ mod tests {
         assert_eq!(config.database, PathBuf::from("srssly-relay.db"));
         assert_eq!(config.registration, Registration::Closed);
         assert_eq!(config.trusted_proxies, []);
+        assert_eq!(config.web_dir, None);
         let proxies = [
             "--origin",
             "https://srssly.example",

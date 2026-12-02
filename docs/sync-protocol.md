@@ -220,6 +220,35 @@ A new device shows a QR code holding a mailbox ID and a one-time HPKE public key
 The new device then shows the account's passkey labels and a short fingerprint of its record
 public key, and joins only when its user confirms. Mailboxes expire after 10 minutes.
 
+## Feed proxy
+
+### `GET /v1/fetch?url=<url>`
+
+Browsers can't read most feeds, because feed sites send no CORS headers, so the web client
+fetches feeds and article pages through the relay. Only signed-in accounts may use it; it
+counts against the account's request limit. The signature only admits the request: the relay
+drops the account before fetching, so the code that sees the URL never sees who asked. The
+relay keeps nothing: no cache and no record of what was fetched. Feed sites see the relay's
+address, not the reader's.
+
+- `url` must be http or https with no user info, and its host must resolve only to public
+  addresses: no loopback, private, link-local, CGNAT or other reserved ranges. The relay
+  connects to the addresses it checked, so DNS rebinding can't get past it. Otherwise
+  `malformed`.
+- `If-None-Match` and `If-Modified-Since` go upstream as sent.
+- Up to 5 redirects are followed, each checked the same way.
+- The response carries the upstream status (including `304` and error pages, which some sites
+  serve with real content), the body, `Content-Type`, `ETag` and `Last-Modified`, plus:
+  `Srssly-Upstream-Status`; `Srssly-Final-Url`, the URL after redirects; and
+  `Srssly-Permanent-Url` when the first redirects were all permanent (301/308), the URL to
+  store as the feed's new address.
+- Only `text/*` and XML/JSON types pass, or an untyped body that starts with `<` or `{`, up to
+  10 MB after decompression. Anything else, an unreachable site or too many redirects is
+  `502 upstream`, which a response without `Srssly-Upstream-Status` distinguishes from an
+  upstream 502.
+- The body runs under `Content-Security-Policy: sandbox; default-src 'none'` and `nosniff`,
+  since it is someone else's page served from the relay's origin.
+
 ## Limits
 
 | Limit | Value |
@@ -256,3 +285,4 @@ is older than 90 days is deleted unless it is starred.
 | 410 | `reset_required` | Cursor unusable; fetch from no cursor |
 | 413 | `quota_exceeded` | Record or byte quota reached; reads still work |
 | 429 | `rate_limited` | Slow down; see `Retry-After` |
+| 502 | `upstream` | The feed proxy couldn't fetch the URL or refused its content |
