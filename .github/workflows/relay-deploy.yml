@@ -1,6 +1,6 @@
 name: Deploy relay
 
-# On every push to main that touches the Rust workspace: run the Rust checks, build the relay
+# On every push to main that touches the Rust workspace or the web client: run the Rust checks, build the relay
 # image into GHCR, then join the tailnet as an ephemeral tag:ci node (workload identity
 # federation, no stored secret) and tell marvin to roll to it.
 # One-time setup is in rust/srssly-relay/README.md, "Deploying to marvin".
@@ -8,7 +8,7 @@ name: Deploy relay
 on:
   push:
     branches: [main]
-    paths: ["rust/**", "rust-toolchain.toml", "scripts/check-app-lib.sh", ".github/workflows/rust.yml", ".github/workflows/relay-deploy.yml"]
+    paths: ["rust/**", "web/**", "rust-toolchain.toml", "scripts/check-app-lib.sh", ".github/workflows/rust.yml", ".github/workflows/relay-deploy.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -37,6 +37,7 @@ jobs:
         with:
           context: rust
           file: rust/srssly-relay/Dockerfile
+          build-contexts: web=web
           push: true
           tags: |
             ghcr.io/hatstand/srssly-relay:${{ github.sha }}

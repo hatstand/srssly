@@ -2,7 +2,7 @@ name: Rust
 
 on:
   pull_request:
-    paths: ["rust/**", "rust-toolchain.toml", ".github/workflows/rust.yml", "scripts/check-app-lib.sh"]
+    paths: ["rust/**", "web/**", "rust-toolchain.toml", ".github/workflows/rust.yml", "scripts/check-app-lib.sh"]
   # Pushes to main run these checks through relay-deploy.yml, before it deploys.
   workflow_call:
 
@@ -62,10 +62,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f rust/srssly-relay/Dockerfile -t srssly-relay rust
+      - run: docker build -f rust/srssly-relay/Dockerfile --build-context web=web -t srssly-relay rust
       - name: Start it and ask for /healthz
         run: |
           docker run -d --name relay -p 127.0.0.1:8080:8080 -e SRSSLY_ORIGIN=https://relay.test srssly-relay
           for _ in 1 2 3 4 5; do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Srssly</title>"
           docker stop relay
           test "$(docker inspect relay --format '{{.State.ExitCode}}')" = 0
