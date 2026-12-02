@@ -148,7 +148,9 @@ A record is `{id, version, body}`. The relay never looks inside `body`.
 - **Envelope**: `0x01` (format), epoch (u32), a 12-byte nonce, then AES-256-GCM ciphertext under
   that epoch's data key. The associated data is the transcript `"srssly/v4/record-body"`,
   account ID, record ID, epoch (u32), so the relay can't move a body to another record or epoch.
-  The plaintext is padded so the whole body is 256, 1024 or 4096 bytes. The relay can still
+  The plaintext is the content's length (u32) then the content then zeros, padded so the
+  whole body is the smallest of 256, 1024 or 4096 bytes that fits (at most 4059 bytes of
+  content). The relay can still
   replay an older version of one record; clients don't detect that, and the three-way merge
   confines it to that record.
 - **Tombstone**: an empty `body`.

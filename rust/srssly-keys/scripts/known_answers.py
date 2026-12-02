@@ -177,6 +177,22 @@ results["record_id"] = hmac.new(
     bytes(range(1, 33)), b"0b1a3f3e-2b0c-5d8e-9f10-6c2a1b3c4d5e", hashlib.sha256
 ).digest()
 
+# A sealed sync record body (envelope.rs): format 1, epoch 2, nonce 4*12,
+# then AES-256-GCM over (length u32, content, zeros) padded to 256 bytes.
+content = b'{"isRead":true}'
+epoch = (2).to_bytes(4, "big")
+padded = len(content).to_bytes(4, "big") + content
+padded += bytes(256 - 1 - 4 - 12 - 16 - len(padded))
+nonce = bytes([4] * 12)
+results["record_body"] = (
+    b"\x01"
+    + epoch
+    + nonce
+    + AESGCM(hkdf(salt, root, b"data-key", 32)).encrypt(
+        nonce, padded, transcript(b"srssly/v4/record-body", acct, bytes([9] * 32), epoch)
+    )
+)
+
 # The same values are pinned in the Rust tests.
 EXPECTED = {
     "key_check": "7d745637d079f47074bfa7e55b88b32e",
@@ -195,6 +211,7 @@ EXPECTED = {
     "recovery_binding": "c1280c7bdff32c1a00ac943cf29f7f792e934ae89131c84beb4daf719c4f7fab",
     "request_signature": "6835867ed8181b2b24125afb31a55ac980b07a30eccae821eee8ea249e2f36d2486215d10e41fb7bf1997ebd5ffc56102bd6fe633fff3f7a81b60da1c37f9804",
     "record_id": "8b9473eea2e82e338a8f673c590a4816849d722f0852c1bb05d84521d7b3905b",
+    "record_body": "01000000020404040404040404040404046a6d9510ca21d3ccf1ccd74fac52c5da165d227d8f468549d836dc3425d5063285d4f58a370897e056e599ae529cf6b992ee3f2f79dc0a28a6e3b250a3b6e5ba9dcd263be4b3e9a3425e725cd1a4f75b6ed29e539b79344226c059645e3c5ea1d978dfeb17ee5886c22a5c22166ce90bebc5427d9671fdaf130b9287aecde1e43ae21cf04ba2833e003d90e81aecca7e5f5c59e63361a454ddcca14c7b6c0392a3dbeab3ce88623d271105bfe3cff4a705e451c93e8d9b9f6bbb04508ae21458a92ede7ed2739b49c8bc63e12020fb575a92e7a50fe5c8f9ab89a651f72887a6081c41d10d60f9bc204b1d90809c45",
     "ctap_salt": "09cfa2c104ea19b7a59f9472b2b6fd18194db1b560fa3bff1add23bfdd921a42",
 }
 
