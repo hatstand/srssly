@@ -150,7 +150,23 @@ mod tests {
     fn rejects_bad_checksum_and_short_keys() {
         let words = RecoveryKey::generate().words();
         let mut list: Vec<&str> = words.split(' ').collect();
-        list[23] = if list[23] == "zoo" { "abandon" } else { "zoo" };
+        // Any other last word keeps a valid checksum 1 time in 256, so pick
+        // one BIP39 itself says has a bad checksum.
+        let last = list[23];
+        list[23] = bip39::Language::English
+            .word_list()
+            .iter()
+            .copied()
+            .find(|w| {
+                let mut l = list.clone();
+                l[23] = w;
+                *w != last
+                    && matches!(
+                        Mnemonic::parse(l.join(" ")),
+                        Err(bip39::Error::InvalidChecksum)
+                    )
+            })
+            .unwrap();
         assert!(RecoveryKey::parse(&list.join(" ")).is_err());
         let twelve = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
         assert!(matches!(
