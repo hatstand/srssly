@@ -57,16 +57,23 @@ final class LaunchTests: XCTestCase {
         app.debugDescription.split(separator: "\n").joined(separator: " ⏎ ")
     }
 
-    /// Taps the button named `name` once it's on screen and hittable. Swipe
-    /// action and menu buttons appear only after an animation, and on a slow
-    /// CI simulator an immediate tap can find nothing or be dropped.
+    /// Taps the button named `name` once it's on screen. Swipe action and
+    /// menu buttons appear only after an animation, and on a slow CI
+    /// simulator an immediate tap can find nothing or be dropped. XCUITest
+    /// can also call a button on screen unhittable for a while (seen on CI
+    /// with a fully revealed Star swipe action), so after 3 s it taps the
+    /// button by its position instead.
     @MainActor
     private func tapButton(_ app: XCUIApplication, _ name: String) {
         let button = app.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "\(name) \(hierarchy(app))")
         let ready = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, "\(name) \(hierarchy(app))")
-        button.tap()
+        if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
+            button.tap()
+        } else {
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     /// Opens the Filter menu and picks `item`. A tap on Filter while the
@@ -182,8 +189,8 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         // A swipe right after launch can be dropped; swipe until Star shows.
         let star = app.buttons["Star"].firstMatch
-        let starShown = NSPredicate(format: "exists == true AND hittable == true")
-        for _ in 0..<3 where !(star.exists && star.isHittable) {
+        let starShown = NSPredicate(format: "exists == true")
+        for _ in 0..<3 where !star.exists {
             firstRow.swipeLeft()
             _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: starShown, object: star)], timeout: 5)
         }
