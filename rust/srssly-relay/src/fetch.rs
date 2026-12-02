@@ -59,13 +59,22 @@ impl Fetcher {
 /// account, following up to five redirects, and passes on the upstream
 /// status, body and validators. `If-None-Match` and `If-Modified-Since`
 /// go upstream as sent.
+///
+/// The signature only admits the request: the account is dropped before
+/// the fetch, and the proxy sees the URL and validators alone, so no code
+/// past this point can tie what was fetched to who asked.
 pub async fn fetch(
     state: State<Arc<Relay>>,
     headers: HeaderMap,
     query: axum::extract::RawQuery,
-    _authed: Authed,
+    authed: Authed,
 ) -> Result<Response, ApiError> {
-    proxy(state, headers, query).await
+    drop(authed);
+    let validators = [header::IF_NONE_MATCH, header::IF_MODIFIED_SINCE]
+        .into_iter()
+        .filter_map(|name| Some((name.clone(), headers.get(&name)?.clone())))
+        .collect();
+    proxy(state, validators, query).await
 }
 
 /// The proxy itself, with no account check, so a router that

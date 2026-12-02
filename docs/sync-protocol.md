@@ -226,8 +226,10 @@ public key, and joins only when its user confirms. Mailboxes expire after 10 min
 
 Browsers can't read most feeds, because feed sites send no CORS headers, so the web client
 fetches feeds and article pages through the relay. Only signed-in accounts may use it; it
-counts against the account's request limit. The relay keeps nothing: no cache and no record of
-what was fetched. Feed sites see the relay's address, not the reader's.
+counts against the account's request limit. The signature only admits the request: the relay
+drops the account before fetching, so the code that sees the URL never sees who asked. The
+relay keeps nothing: no cache and no record of what was fetched. Feed sites see the relay's
+address, not the reader's.
 
 - `url` must be http or https with no user info, and its host must resolve only to public
   addresses: no loopback, private, link-local, CGNAT or other reserved ranges. The relay
