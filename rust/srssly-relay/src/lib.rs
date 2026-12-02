@@ -7,6 +7,7 @@ mod auth;
 mod b64;
 mod config;
 mod error;
+pub mod fetch;
 mod limits;
 mod pairing;
 mod records;
