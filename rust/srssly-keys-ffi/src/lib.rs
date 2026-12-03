@@ -5,9 +5,11 @@
 //! Keep this thin: types and logic live in srssly-keys, and secrets cross
 //! the boundary only where the app must store them.
 
+mod records;
 mod session;
 mod sign;
 
+pub use records::{RecordKeys, SealedRecord, keyring_record_id};
 pub use session::{
     NewAccount, Session, create_account, prf_input, session_from_device_seal, unlock_with_passkey,
 };
