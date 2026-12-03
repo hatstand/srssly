@@ -36,6 +36,7 @@ pub use account::{
 };
 pub use error::{Error, Result};
 pub use keys::envelope::{MAX_RECORD_CONTENT, RECORD_BODY_SIZES, sealed_epoch};
+pub use keys::keyring::{Keyring, MAX_OLD_DATA_KEYS};
 pub use keys::record::{RecordId, RecordIdKey};
 pub use keys::{
     AuthKey, AuthPublicKey, DataKey, DerivedKeys, KeyCheck, RecordPublicKey, RootSecret,

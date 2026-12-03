@@ -144,7 +144,10 @@ A record is `{id, version, body}`. The relay never looks inside `body`.
   random bytes made when the account is created. It is never rotated, so IDs survive rotation.
 - **The keyring** is the record whose ID is 32 zero bytes. Its plaintext holds `recordIdKey` and
   the data keys of earlier epochs that records still use, and it is sealed under the current
-  epoch's data key. Rotation writes the new keyring before anything else.
+  epoch's data key. Rotation writes the new keyring before anything else. Its content is
+  `0x01`, `recordIdKey`, then for each earlier epoch in ascending order the epoch (u32) and
+  its data key (32 bytes); that fits 111 earlier keys, so clients re-seal old records and drop
+  their keys well before then.
 - **Envelope**: `0x01` (format), epoch (u32), a 12-byte nonce, then AES-256-GCM ciphertext under
   that epoch's data key. The associated data is the transcript `"srssly/v4/record-body"`,
   account ID, record ID, epoch (u32), so the relay can't move a body to another record or epoch.
