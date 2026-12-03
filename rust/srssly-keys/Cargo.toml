@@ -26,10 +26,12 @@ zeroize = { version = "1.9.2", features = ["derive"] }
 # build can't pull in the CLI, SoftPasskey or secret export by accident.
 default = []
 # The command-line tool for manual and automated key-management testing.
-cli = ["dep:clap", "export-root-secret", "soft-passkey"]
-# RootSecret::export and RecoveryKey::words, for code that must store or show
-# the raw secret (keychain, recovery key screen, CLI).
+cli = ["dep:clap", "export-root-secret", "show-recovery-key", "soft-passkey"]
+# RootSecret::export, for code that must store the raw secret (the app's
+# Keychain, the CLI's test device file).
 export-root-secret = []
+# RecoveryKey::words, for showing the recovery key once (recovery key screen, CLI).
+show-recovery-key = []
 # SoftPasskey, a software passkey for tests and the CLI. Never enable it in an app.
 soft-passkey = []
 

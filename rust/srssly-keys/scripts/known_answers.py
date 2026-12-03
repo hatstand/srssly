@@ -36,6 +36,7 @@ results = {
     "auth_public": raw(
         Ed25519PrivateKey.from_private_bytes(hkdf(salt, root, b"auth-key", 32)).public_key()
     ),
+    "device_seal": "01030303030303030303030303078b2399fd8b62bc9ce56fbf79a58ab824c384e9b314a4126b56793ea87ec4f484af94c7766c2ee948420c58bc1a4d4d",
     "ctap_salt": hashlib.sha256(b"WebAuthn PRF\x00" + b"srssly/v1/passkey-prf").digest(),
 }
 results["prf"] = H(bytes([9] * 32), results["ctap_salt"])
@@ -193,6 +194,19 @@ results["record_body"] = (
     )
 )
 
+# The root sealed for one device (device.rs): format 1, nonce 3*12, then
+# AES-256-GCM under HKDF(salt = label, ikm = device secret 0x50.., info =
+# context) over the root, bound to the account.
+device_label = b"srssly/v4/device-seal"
+device_nonce = bytes([3] * 12)
+results["device_seal"] = (
+    b"\x01"
+    + device_nonce
+    + AESGCM(hkdf(device_label, bytes(range(0x50, 0x70)), b"ephemeral", 32)).encrypt(
+        device_nonce, root, transcript(device_label, acct)
+    )
+)
+
 # The same values are pinned in the Rust tests.
 EXPECTED = {
     "key_check": "7d745637d079f47074bfa7e55b88b32e",
@@ -212,6 +226,7 @@ EXPECTED = {
     "request_signature": "6835867ed8181b2b24125afb31a55ac980b07a30eccae821eee8ea249e2f36d2486215d10e41fb7bf1997ebd5ffc56102bd6fe633fff3f7a81b60da1c37f9804",
     "record_id": "8b9473eea2e82e338a8f673c590a4816849d722f0852c1bb05d84521d7b3905b",
     "record_body": "01000000020404040404040404040404046a6d9510ca21d3ccf1ccd74fac52c5da165d227d8f468549d836dc3425d5063285d4f58a370897e056e599ae529cf6b992ee3f2f79dc0a28a6e3b250a3b6e5ba9dcd263be4b3e9a3425e725cd1a4f75b6ed29e539b79344226c059645e3c5ea1d978dfeb17ee5886c22a5c22166ce90bebc5427d9671fdaf130b9287aecde1e43ae21cf04ba2833e003d90e81aecca7e5f5c59e63361a454ddcca14c7b6c0392a3dbeab3ce88623d271105bfe3cff4a705e451c93e8d9b9f6bbb04508ae21458a92ede7ed2739b49c8bc63e12020fb575a92e7a50fe5c8f9ab89a651f72887a6081c41d10d60f9bc204b1d90809c45",
+    "device_seal": "01030303030303030303030303078b2399fd8b62bc9ce56fbf79a58ab824c384e9b314a4126b56793ea87ec4f484af94c7766c2ee948420c58bc1a4d4d",
     "ctap_salt": "09cfa2c104ea19b7a59f9472b2b6fd18194db1b560fa3bff1add23bfdd921a42",
 }
 

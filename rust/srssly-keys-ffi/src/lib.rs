@@ -5,12 +5,44 @@
 //! Keep this thin: types and logic live in srssly-keys, and secrets cross
 //! the boundary only where the app must store them.
 
+mod session;
+
+pub use session::{
+    NewAccount, Session, create_account, prf_input, session_from_device_seal, unlock_with_passkey,
+};
+
 uniffi::setup_scaffolding!();
 
 /// Format version of the account records the Rust core reads and writes.
 #[uniffi::export]
 pub fn format_version() -> u32 {
     srssly_keys::FORMAT_VERSION
+}
+
+/// An error from the key core. `code` is stable (see srssly-keys' `Error::code`);
+/// `message` is for logs.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum KeysError {
+    #[error("{code}: {message}")]
+    Failed { code: String, message: String },
+}
+
+impl KeysError {
+    fn malformed(what: &str) -> Self {
+        Self::Failed {
+            code: "malformed".into(),
+            message: format!("malformed {what}"),
+        }
+    }
+}
+
+impl From<srssly_keys::Error> for KeysError {
+    fn from(e: srssly_keys::Error) -> Self {
+        Self::Failed {
+            code: e.code().into(),
+            message: e.to_string(),
+        }
+    }
 }
 
 #[cfg(test)]

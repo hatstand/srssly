@@ -1857,7 +1857,9 @@ name = "srssly-keys-ffi"
 version = "0.1.0"
 dependencies = [
  "srssly-keys",
+ "thiserror",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]

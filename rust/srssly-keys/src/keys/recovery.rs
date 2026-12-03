@@ -12,7 +12,7 @@ use crate::{Error, Result, random_bytes};
 /// A random 32-byte secret, written as 24 BIP39 English words, for recovery
 /// when every passkey is gone. It is not the root secret: the root is sealed
 /// to it like to one more passkey, so it keeps working across rotations.
-/// Reading the words needs the `export-root-secret` feature; the phrase is
+/// Reading the words needs the `show-recovery-key` feature; the phrase is
 /// wiped on drop.
 pub struct RecoveryKey(Mnemonic);
 
@@ -87,8 +87,8 @@ impl RecoveryKey {
     }
 
     /// The 24 words, to show the user once. Only built with
-    /// `export-root-secret`, since they are the root secret.
-    #[cfg(any(test, feature = "export-root-secret"))]
+    /// `show-recovery-key`, since they unlock the root secret.
+    #[cfg(any(test, feature = "show-recovery-key"))]
     pub fn words(&self) -> Zeroizing<String> {
         Zeroizing::new(self.0.to_string())
     }
