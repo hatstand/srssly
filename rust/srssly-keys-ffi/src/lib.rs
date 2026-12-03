@@ -6,10 +6,12 @@
 //! the boundary only where the app must store them.
 
 mod session;
+mod sign;
 
 pub use session::{
     NewAccount, Session, create_account, prf_input, session_from_device_seal, unlock_with_passkey,
 };
+pub use sign::SignedHeaders;
 
 uniffi::setup_scaffolding!();
 
