@@ -22,6 +22,8 @@ final class RelayAccount {
     private(set) var sync: RelaySync?
     /// The start of the account ID, to tell accounts apart.
     private(set) var accountLabel: String?
+    /// How the latest sync went; nil until the first one starts.
+    private(set) var syncStatus: RelaySyncStatus?
 
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let store: any RelayCredentialStore
@@ -96,6 +98,9 @@ final class RelayAccount {
         accountLabel = String(session.accountId().map { String(format: "%02x", $0) }.joined().prefix(8))
         status = .signedIn
         Task {
+            await sync.observeStatus { [weak self] status in
+                Task { @MainActor in self?.syncStatus = status }
+            }
             if let keyring { try? await sync.useKeyring(keyring) }
             await sync.start()
         }

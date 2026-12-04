@@ -10,6 +10,8 @@ final class FakeRelay: @unchecked Sendable {
     private(set) var requests: [String] = []
     /// Cursors below this get `reset_required`, as after compaction.
     var floor: UInt64 = 0
+    /// Answers every request with a 503, as when the relay is down.
+    var unavailable = false
 
     var client: RelayClient {
         RelayClient(origin: URL(string: "https://relay.test")!, signer: FakeSigner()) { [self] in try handle($0) }
@@ -27,6 +29,9 @@ final class FakeRelay: @unchecked Sendable {
         let url = request.url!
         let path = url.path()
         lock.withLock { requests.append("\(request.httpMethod!) \(path)") }
+        if unavailable {
+            return (Data(), HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+        }
         let json: Any
         switch path {
         case "/v1/records":
