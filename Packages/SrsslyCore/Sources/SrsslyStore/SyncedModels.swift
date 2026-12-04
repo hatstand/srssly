@@ -34,6 +34,11 @@ public final class Subscription {
     public var cloudKitSystemFields: Data?
     /// The synced fields as last seen on the server, for three-way merges.
     public var cloudKitBase: Data?
+    /// The relay's version of this record, 0 until it has one.
+    public var relayVersion: Int64 = 0
+    /// The record as last seen on the relay (`RelayRecord.baseData`), for
+    /// three-way merges and spotting local edits.
+    public var relayBase: Data?
 
     public init(feedURL: URL, title: String, folder: String? = nil, siteURL: URL? = nil) {
         self.id = FeedURL.subscriptionID(for: feedURL)
@@ -78,6 +83,10 @@ public final class ArticleState {
     public var cloudKitSystemFields: Data?
     /// The synced fields as last seen on the server, for three-way merges.
     public var cloudKitBase: Data?
+    /// The relay's version of this record, 0 until it has one.
+    public var relayVersion: Int64 = 0
+    /// The record as last seen on the relay (`RelayRecord.baseData`).
+    public var relayBase: Data?
 
     public init(articleKey: String, isRead: Bool = false, isStarred: Bool = false) {
         self.articleKey = articleKey
