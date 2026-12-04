@@ -163,21 +163,21 @@ A record is `{id, version, body}`. The relay never looks inside `body`.
 ### Record content
 
 The content inside an envelope is one JSON object (UTF-8) with a `type`. Times are Unix
-milliseconds. Readers ignore fields they don't know, and leave alone records whose `type` they
+milliseconds, and their names end in `Ms`. Readers ignore fields they don't know, and leave alone records whose `type` they
 don't know.
 
 ```json
 {"type": "subscription", "id": "<UUID, lower case>", "feedURL": "https://…", "siteURL": "https://…",
  "title": "xkcd", "folder": "Comics", "sortKey": "n", "cacheMode": "automatic",
- "addedAt": 1700000000123, "modifiedAt": 1700000001500}
+ "addedAtMs": 1700000000123, "modifiedAtMs": 1700000001500}
 {"type": "articleState", "key": "<subscription UUID>:<hash prefix>", "isRead": true,
- "isStarred": false, "modifiedAt": 1700000001500}
+ "isStarred": false, "modifiedAtMs": 1700000001500}
 ```
 
 `siteURL` and `folder` are left out when unset. The record name is `id` for a subscription
 and `key` for an article state, so a reader can find the local copy of any record it opens.
-`modifiedAt` breaks ties in the three-way merge: when both sides changed the same field since
-the base, the later `modifiedAt` wins, and the relay's copy wins an exact tie.
+`modifiedAtMs` breaks ties in the three-way merge: when both sides changed the same field since
+the base, the later `modifiedAtMs` wins, and the relay's copy wins an exact tie.
 
 ### Versions and sequence
 
