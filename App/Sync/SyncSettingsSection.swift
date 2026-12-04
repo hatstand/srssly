@@ -1,0 +1,38 @@
+import AuthenticationServices
+import SwiftUI
+
+/// Settings for end-to-end encrypted sync through the relay.
+struct SyncSettingsSection: View {
+    let account: RelayAccount
+    @Environment(\.authorizationController) private var authorizationController
+    @State private var invite = ""
+
+    var body: some View {
+        Section {
+            switch account.status {
+            case .signedIn:
+                LabeledContent("Account", value: account.accountLabel ?? "")
+                Button("Sync Now") { Task { await account.sync?.sync() } }
+            case .working:
+                HStack {
+                    ProgressView()
+                    Text("Setting up…")
+                }
+            case .signedOut, .failed:
+                if case .failed(let message) = account.status {
+                    Text(message).foregroundStyle(.red)
+                }
+                TextField("Invite Code (if you have one)", text: $invite)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Set Up Sync with a Passkey") {
+                    Task { await account.signUp(controller: authorizationController, invite: invite) }
+                }
+            }
+        } header: {
+            Text("Encrypted Sync")
+        } footer: {
+            Text("Subscriptions and read and starred state sync end to end encrypted, unlocked by a passkey. The sync server only sees encrypted data.")
+        }
+    }
+}
