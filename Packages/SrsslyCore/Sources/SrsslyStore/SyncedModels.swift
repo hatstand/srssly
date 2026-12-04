@@ -2,10 +2,10 @@ import Foundation
 import SrsslyCore
 import SwiftData
 
-// Models in this file are synced by `CloudSync` as the CloudKit record types
-// in docs/cloudkit-schema.md. When adding a synced field, add it there and in
-// CloudRecords.swift, and set `modifiedAt` whenever the user changes something
-// (last writer wins).
+// Models in this file are synced by `RelaySync`, end to end encrypted, as the
+// records in docs/sync-protocol.md ("Record content"). When adding a synced
+// field, add it there, in SyncedFields.swift and in RelayRecord.swift, and set
+// `modifiedAt` whenever the user changes something (it breaks merge ties).
 //
 // Only small, user-authored state syncs. Articles are fetched by each device
 // and live in the local store (see LocalModels.swift).
@@ -30,10 +30,6 @@ public final class Subscription {
     public var cacheModeRaw: String = CacheMode.automatic.rawValue
     /// When this was last changed on any device; decides sync conflicts.
     public var modifiedAt: Date = Date.now
-    /// The CloudKit record's system fields (change tag etc.), archived.
-    public var cloudKitSystemFields: Data?
-    /// The synced fields as last seen on the server, for three-way merges.
-    public var cloudKitBase: Data?
     /// The relay's version of this record, 0 until it has one.
     public var relayVersion: Int64 = 0
     /// The record as last seen on the relay (`RelayRecord.baseData`), for
@@ -79,10 +75,6 @@ public final class ArticleState {
     public var isStarred: Bool = false
     /// When this was last changed on any device; decides sync conflicts.
     public var updatedAt: Date = Date.now
-    /// The CloudKit record's system fields (change tag etc.), archived.
-    public var cloudKitSystemFields: Data?
-    /// The synced fields as last seen on the server, for three-way merges.
-    public var cloudKitBase: Data?
     /// The relay's version of this record, 0 until it has one.
     public var relayVersion: Int64 = 0
     /// The record as last seen on the relay (`RelayRecord.baseData`).

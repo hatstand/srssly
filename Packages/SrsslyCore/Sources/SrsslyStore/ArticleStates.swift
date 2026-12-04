@@ -3,7 +3,7 @@ import SwiftData
 
 /// Changes read and starred state. `ArticleState` rows only exist for
 /// articles someone has touched, so this creates them on demand and never
-/// creates one just to record a default. `CloudSync` picks up the save.
+/// creates one just to record a default. `RelaySync` picks up the save.
 public enum ArticleStates {
     /// Sets read and/or starred for the given article keys and saves.
     /// Returns how many articles changed.
