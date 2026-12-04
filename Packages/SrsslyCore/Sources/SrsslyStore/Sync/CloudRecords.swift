@@ -67,90 +67,31 @@ public enum CloudSchema {
     }
 }
 
-// MARK: - Field snapshots
+// MARK: - Field snapshots <-> records
 
-/// The synced values of a subscription, for comparing and merging.
-public struct SubscriptionFields: Codable, Equatable, Sendable {
-    public var feedURL: String
-    public var siteURL: String?
-    public var title: String
-    public var folder: String?
-    public var sortKey: String
-    public var cacheMode: String
-    public var addedAt: Date
-
-    init(_ sub: Subscription) {
-        feedURL = sub.feedURLString
-        siteURL = sub.siteURLString
-        title = sub.title
-        folder = sub.folder
-        sortKey = sub.sortKey
-        cacheMode = sub.cacheModeRaw
-        addedAt = sub.addedAt
-    }
-
+extension SubscriptionFields {
     init?(record: CKRecord) {
         typealias F = CloudSchema.SubscriptionField
         guard let feedURL = record[F.feedURL] as? String else { return nil }
-        self.feedURL = feedURL
-        siteURL = record[F.siteURL] as? String
-        title = record[F.title] as? String ?? ""
-        folder = record[F.folder] as? String
-        sortKey = record[F.sortKey] as? String ?? SortKey.middle
-        cacheMode = record[F.cacheMode] as? String ?? CacheMode.automatic.rawValue
-        addedAt = record[F.addedAt] as? Date ?? .distantPast
-    }
-
-    /// Three-way merge: each side keeps the fields it changed since `base`.
-    /// When both changed the same field, `localWinsTies` decides.
-    static func merge(base: Self?, local: Self, remote: Self, localWinsTies: Bool) -> Self {
-        guard let base else { return localWinsTies ? local : remote }
-        var m = remote
-        func pick<T: Equatable>(_ kp: WritableKeyPath<Self, T>) {
-            m[keyPath: kp] = ThreeWay.pick(base: base[keyPath: kp], local: local[keyPath: kp], remote: remote[keyPath: kp], localWinsTies: localWinsTies)
-        }
-        pick(\.feedURL); pick(\.siteURL); pick(\.title); pick(\.folder)
-        pick(\.sortKey); pick(\.cacheMode); pick(\.addedAt)
-        return m
-    }
-}
-
-/// The synced values of an article's state.
-public struct ArticleStateFields: Codable, Equatable, Sendable {
-    public var isRead: Bool
-    public var isStarred: Bool
-
-    init(_ state: ArticleState) {
-        isRead = state.isRead
-        isStarred = state.isStarred
-    }
-
-    init(record: CKRecord) {
-        typealias F = CloudSchema.ArticleStateField
-        isRead = (record[F.isRead] as? Int64 ?? 0) != 0
-        isStarred = (record[F.isStarred] as? Int64 ?? 0) != 0
-    }
-
-    static func merge(base: Self?, local: Self, remote: Self, localWinsTies: Bool) -> Self {
-        guard let base else { return localWinsTies ? local : remote }
-        return Self(
-            isRead: ThreeWay.pick(base: base.isRead, local: local.isRead, remote: remote.isRead, localWinsTies: localWinsTies),
-            isStarred: ThreeWay.pick(base: base.isStarred, local: local.isStarred, remote: remote.isStarred, localWinsTies: localWinsTies)
+        self.init(
+            feedURL: feedURL,
+            siteURL: record[F.siteURL] as? String,
+            title: record[F.title] as? String ?? "",
+            folder: record[F.folder] as? String,
+            sortKey: record[F.sortKey] as? String ?? SortKey.middle,
+            cacheMode: record[F.cacheMode] as? String ?? CacheMode.automatic.rawValue,
+            addedAt: record[F.addedAt] as? Date ?? .distantPast
         )
     }
-
-    init(isRead: Bool, isStarred: Bool) {
-        self.isRead = isRead
-        self.isStarred = isStarred
-    }
 }
 
-enum ThreeWay {
-    static func pick<T: Equatable>(base: T, local: T, remote: T, localWinsTies: Bool) -> T {
-        if local == base { return remote }
-        if remote == base { return local }
-        if local == remote { return local }
-        return localWinsTies ? local : remote
+extension ArticleStateFields {
+    init(record: CKRecord) {
+        typealias F = CloudSchema.ArticleStateField
+        self.init(
+            isRead: (record[F.isRead] as? Int64 ?? 0) != 0,
+            isStarred: (record[F.isStarred] as? Int64 ?? 0) != 0
+        )
     }
 }
 

@@ -85,3 +85,18 @@ public final class ArticleState {
         self.isStarred = isStarred
     }
 }
+
+extension SubscriptionFields {
+    init(_ sub: Subscription) {
+        self.init(
+            feedURL: sub.feedURLString, siteURL: sub.siteURLString, title: sub.title, folder: sub.folder,
+            sortKey: sub.sortKey, cacheMode: sub.cacheModeRaw, addedAt: sub.addedAt
+        )
+    }
+}
+
+extension ArticleStateFields {
+    init(_ state: ArticleState) {
+        self.init(isRead: state.isRead, isStarred: state.isStarred)
+    }
+}
