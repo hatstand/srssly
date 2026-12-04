@@ -5,6 +5,8 @@ protocol RelaySynced: AnyObject {
     var relayVersion: Int64 { get set }
     var relayBase: Data? { get set }
     var relayRecord: RelayRecord { get }
+    /// Merges the relay's copy, at `version`, into this model.
+    func mergeRelay(_ remote: RelayRecord, version: UInt64)
 }
 
 extension RelaySynced {
