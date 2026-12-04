@@ -12,7 +12,9 @@ struct SyncSettingsSection: View {
             switch account.status {
             case .signedIn:
                 LabeledContent("Account", value: account.accountLabel ?? "")
+                syncStatus
                 Button("Sync Now") { Task { await account.sync?.sync() } }
+                    .disabled(account.syncStatus == .syncing)
             case .working:
                 HStack {
                     ProgressView()
@@ -36,6 +38,22 @@ struct SyncSettingsSection: View {
             Text("Encrypted Sync")
         } footer: {
             Text("Subscriptions and read and starred state sync end to end encrypted, unlocked by a passkey. The sync server only sees encrypted data. Sign in on your other devices with the same passkey.")
+        }
+    }
+
+    @ViewBuilder private var syncStatus: some View {
+        switch account.syncStatus {
+        case .syncing:
+            HStack {
+                ProgressView()
+                Text("Syncing…")
+            }
+        case .synced(let date):
+            LabeledContent("Last Synced") { Text(date, style: .time) }
+        case .failed(let message):
+            Text(message).foregroundStyle(.red)
+        case nil:
+            EmptyView()
         }
     }
 }

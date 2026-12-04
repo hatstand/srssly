@@ -16,6 +16,13 @@ public protocol RelayKeys: Sendable {
     func openKeyring(_ body: Data) throws -> any RecordSealer
 }
 
+/// How the latest sync went, for showing in Settings.
+public enum RelaySyncStatus: Sendable, Equatable {
+    case syncing
+    case synced(Date)
+    case failed(String)
+}
+
 /// Syncs subscriptions and article states through the relay
 /// (docs/sync-protocol.md): merges happen here, the relay only sees sealed
 /// records.
@@ -32,6 +39,7 @@ public actor RelaySync {
     private var running = false
     private var runAgain = false
     private var saveScheduled = false
+    private var onStatus: (@Sendable (RelaySyncStatus) -> Void)?
     private nonisolated(unsafe) var saveObserver: (any NSObjectProtocol)?
 
     public init(container: ModelContainer, client: RelayClient, keys: any RelayKeys, stateDirectory: URL) {
@@ -61,6 +69,11 @@ public actor RelaySync {
         await sync()
     }
 
+    /// Calls `handler` as each sync starts and ends.
+    public func observeStatus(_ handler: @escaping @Sendable (RelaySyncStatus) -> Void) {
+        onStatus = handler
+    }
+
     /// Fetches, then sends. Calls made while one runs fold into one more run.
     public func sync() async {
         if running {
@@ -69,16 +82,30 @@ public actor RelaySync {
         }
         running = true
         defer { running = false }
+        onStatus?(.syncing)
+        var failure: (any Error)?
         repeat {
             runAgain = false
+            failure = nil
             do {
                 try await pull()
                 try await pushDeletions()
                 try await push()
             } catch {
                 log.error("Relay sync failed: \(error, privacy: .public)")
+                failure = error
             }
         } while runAgain
+        if let failure {
+            onStatus?(.failed(Self.describe(failure)))
+        } else {
+            onStatus?(.synced(.now))
+        }
+    }
+
+    static func describe(_ error: any Error) -> String {
+        guard let error = error as? RelayError else { return error.localizedDescription }
+        return error.message.isEmpty ? "The sync server answered \(error.code)." : "The sync server said: \(error.message)"
     }
 
     /// Waits a moment, so a burst of saves (e.g. marking a list read) goes
