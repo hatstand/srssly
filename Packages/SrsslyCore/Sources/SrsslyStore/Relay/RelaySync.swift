@@ -6,6 +6,7 @@ import SwiftData
 /// implementation wraps SrsslyKeys' `RecordKeys`.
 public protocol RecordSealer: Sendable {
     /// The record's ID and sealed body.
+    func recordID(name: String) -> Data
     func seal(name: String, content: Data) throws -> (id: Data, body: Data)
     func open(id: Data, body: Data) throws -> Data
 }
@@ -72,6 +73,7 @@ public actor RelaySync {
             runAgain = false
             do {
                 try await pull()
+                try await pushDeletions()
                 try await push()
             } catch {
                 log.error("Relay sync failed: \(error, privacy: .public)")
@@ -132,9 +134,14 @@ public actor RelaySync {
                         guard let record = sent[id] else { continue }
                         try model(named: record.name, in: context)?.markRelaySynced(record, version: version)
                     case .conflict(let change):
-                        guard let record = sent[change.id], !change.body.isEmpty else { continue }
+                        guard let record = sent[change.id], let local = try model(named: record.name, in: context) else { continue }
+                        // Deleted elsewhere: the delete wins.
+                        if change.body.isEmpty {
+                            context.delete(local)
+                            continue
+                        }
                         let remote = try RelayRecord(decoding: sealer.open(id: change.id, body: change.body))
-                        try model(named: record.name, in: context)?.mergeRelay(remote, version: change.version)
+                        local.mergeRelay(remote, version: change.version)
                     }
                 }
                 try context.save()
