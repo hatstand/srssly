@@ -16,7 +16,7 @@ struct SyncSettingsSection: View {
             case .working:
                 HStack {
                     ProgressView()
-                    Text("Setting up…")
+                    Text("Signing in…")
                 }
             case .signedOut, .failed:
                 if case .failed(let message) = account.status {
@@ -25,14 +25,17 @@ struct SyncSettingsSection: View {
                 TextField("Invite Code (if you have one)", text: $invite)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Button("Set Up Sync with a Passkey") {
+                Button("Sign In with a Passkey") {
+                    Task { await account.signIn(controller: authorizationController) }
+                }
+                Button("Set Up Sync with a New Passkey") {
                     Task { await account.signUp(controller: authorizationController, invite: invite) }
                 }
             }
         } header: {
             Text("Encrypted Sync")
         } footer: {
-            Text("Subscriptions and read and starred state sync end to end encrypted, unlocked by a passkey. The sync server only sees encrypted data.")
+            Text("Subscriptions and read and starred state sync end to end encrypted, unlocked by a passkey. The sync server only sees encrypted data. Sign in on your other devices with the same passkey.")
         }
     }
 }
