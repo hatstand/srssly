@@ -1,0 +1,58 @@
+import Foundation
+@testable import SrsslyStore
+
+/// An in-memory relay for sync tests: compare-and-swap writes and a change
+/// feed, per docs/sync-protocol.md, without signatures or size checks.
+final class FakeRelay: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var records: [Data: RelayChange] = [:]
+    private var sequence: UInt64 = 0
+    private(set) var requests: [String] = []
+
+    var client: RelayClient {
+        RelayClient(origin: URL(string: "https://relay.test")!, signer: FakeSigner()) { [self] in try handle($0) }
+    }
+
+    /// A write from another device.
+    func put(id: Data, body: Data) {
+        lock.withLock {
+            sequence += 1
+            records[id] = RelayChange(id: id, version: sequence, body: body)
+        }
+    }
+
+    private func handle(_ request: URLRequest) throws -> (Data, URLResponse) {
+        let url = request.url!
+        let path = url.path()
+        lock.withLock { requests.append("\(request.httpMethod!) \(path)") }
+        let json: Any
+        switch path {
+        case "/v1/records":
+            let writes = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: [[String: Any]]]
+            json = ["results": writes["writes"]!.map(write)]
+        default:
+            return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (try JSONSerialization.data(withJSONObject: json), response)
+    }
+
+    private func write(_ w: [String: Any]) -> [String: Any] {
+        lock.withLock {
+            let id = Data(base64URL: w["id"] as! String)!
+            let body = Data(base64URL: w["body"] as! String)!
+            let current = records[id] ?? RelayChange(id: id, version: 0, body: Data())
+            if current.body == body { return ["id": id.base64URL, "status": "ok", "version": current.version] }
+            guard current.version == (w["expected_version"] as! NSNumber).uint64Value else {
+                return ["id": id.base64URL, "status": "conflict", "version": current.version, "body": current.body.base64URL]
+            }
+            sequence += 1
+            records[id] = RelayChange(id: id, version: sequence, body: body)
+            return ["id": id.base64URL, "status": "ok", "version": sequence]
+        }
+    }
+
+    struct FakeSigner: RelaySigner {
+        func headers(method: String, origin: String, pathAndQuery: String, body: Data, time: UInt64) -> [String: String] { [:] }
+    }
+}
