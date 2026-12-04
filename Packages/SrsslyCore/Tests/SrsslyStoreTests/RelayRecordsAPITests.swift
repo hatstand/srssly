@@ -25,3 +25,30 @@ struct RelayRecordsAPITests {
         #expect(Data(base64URL: "not base64!") == nil)
     }
 }
+
+struct RelayChangesAPITests {
+    @Test func pagesThroughTheFeed() async throws {
+        let relay = FakeRelay()
+        for i in 1...3 { relay.put(id: Data(repeating: UInt8(i), count: 32), body: Data([UInt8(i)])) }
+        let first = try await relay.client.changes(after: nil, limit: 2)
+        #expect(first.changes.map(\.version) == [1, 2] && first.more)
+        let rest = try await relay.client.changes(after: first.cursor, limit: 2)
+        #expect(rest.changes == [RelayChange(id: Data(repeating: 3, count: 32), version: 3, body: Data([3]))])
+        #expect(!rest.more && rest.cursor == "3")
+    }
+
+    @Test func tombstonesHaveEmptyBodies() async throws {
+        let relay = FakeRelay()
+        relay.put(id: Data(repeating: 1, count: 32), body: Data())
+        #expect(try await relay.client.changes(after: nil).changes.isEmpty)
+        #expect(try await relay.client.changes(after: "0").changes.first?.body == Data())
+    }
+
+    @Test func anUnusableCursorNeedsAReset() async throws {
+        let relay = FakeRelay()
+        relay.floor = 5
+        await #expect(throws: RelayError(status: 410, code: "reset_required", message: "")) {
+            try await relay.client.changes(after: "1")
+        }
+    }
+}

@@ -8,6 +8,8 @@ final class FakeRelay: @unchecked Sendable {
     private(set) var records: [Data: RelayChange] = [:]
     private var sequence: UInt64 = 0
     private(set) var requests: [String] = []
+    /// Cursors below this get `reset_required`, as after compaction.
+    var floor: UInt64 = 0
 
     var client: RelayClient {
         RelayClient(origin: URL(string: "https://relay.test")!, signer: FakeSigner()) { [self] in try handle($0) }
@@ -30,11 +32,32 @@ final class FakeRelay: @unchecked Sendable {
         case "/v1/records":
             let writes = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: [[String: Any]]]
             json = ["results": writes["writes"]!.map(write)]
+        case "/v1/changes":
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: true)?.queryItems ?? []
+            let cursor = query.first { $0.name == "cursor" }?.value.flatMap { UInt64($0) }
+            let limit = query.first { $0.name == "limit" }?.value.flatMap { Int($0) } ?? 500
+            if let cursor, cursor < floor {
+                let body = Data(#"{"error":"reset_required","message":""}"#.utf8)
+                return (body, HTTPURLResponse(url: url, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+            }
+            json = lock.withLock { changes(after: cursor, limit: limit) }
         default:
             return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
         }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         return (try JSONSerialization.data(withJSONObject: json), response)
+    }
+
+    private func changes(after cursor: UInt64?, limit: Int) -> [String: Any] {
+        let all = records.values.filter { $0.version > (cursor ?? 0) && (cursor != nil || !$0.body.isEmpty) }
+            .sorted { $0.version < $1.version }
+        let page = all.prefix(limit)
+        let more = all.count > limit
+        return [
+            "changes": page.map { ["id": $0.id.base64URL, "version": $0.version, "body": $0.body.base64URL] },
+            "cursor": String(more ? page.last!.version : sequence),
+            "more": more,
+        ]
     }
 
     private func write(_ w: [String: Any]) -> [String: Any] {
