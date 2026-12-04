@@ -56,3 +56,24 @@ final class FakeRelay: @unchecked Sendable {
         func headers(method: String, origin: String, pathAndQuery: String, body: Data, time: UInt64) -> [String: String] { [:] }
     }
 }
+/// Record "sealing" that leaves content readable: the ID is the name and
+/// the body is the content, behind the keyring's first byte, which must
+/// match to open.
+struct FakeSealer: RecordSealer {
+    var keyring: UInt8 = 1
+
+    static func id(_ name: String) -> Data { Data(name.utf8) }
+
+    func seal(name: String, content: Data) throws -> (id: Data, body: Data) {
+        (Self.id(name), Data([keyring]) + content)
+    }
+
+    func open(id: Data, body: Data) throws -> Data {
+        guard body.first == keyring else { throw RelayRecordError.missingField }
+        return Data(body.dropFirst())
+    }
+}
+
+struct FakeKeys: RelayKeys {
+    func openKeyring(_ body: Data) throws -> any RecordSealer { FakeSealer(keyring: body.first ?? 0) }
+}
