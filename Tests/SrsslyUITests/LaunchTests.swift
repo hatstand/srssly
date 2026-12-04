@@ -112,11 +112,20 @@ final class LaunchTests: XCTestCase {
 
     /// Taps `row` until the reader opens, up to three times. A tap that
     /// lands while the list is still settling after launch can be dropped.
+    /// Just after the Filter menu closes, XCUITest can call a row on screen
+    /// unhittable (seen on CI with the only Starred row), and `tap()` then
+    /// fails the test, so after 5 s it taps the row by its position instead.
     @MainActor
     private func openReader(_ app: XCUIApplication, _ row: XCUIElement) -> XCUIElement {
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        let hittable = NSPredicate(format: "exists == true AND hittable == true")
         for _ in 0..<3 {
-            row.tap()
+            let ready = XCTNSPredicateExpectation(predicate: hittable, object: row)
+            if XCTWaiter().wait(for: [ready], timeout: 5) == .completed {
+                row.tap()
+            } else {
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             if pager.waitForExistence(timeout: 10) { return pager }
         }
         XCTFail("The reader never opened \(hierarchy(app))")
