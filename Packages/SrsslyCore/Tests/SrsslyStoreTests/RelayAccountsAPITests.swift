@@ -28,4 +28,11 @@ struct RelayAccountsAPITests {
         let hash = Data(SHA256.hash(data: Data([1, 2, 3]))).base64URL
         #expect(transport.requests[0].url?.path() == "/v1/passkeys/\(hash)")
     }
+
+    @Test func writesTheKeyringOnce() async throws {
+        let relay = FakeRelay()
+        try await relay.client.createKeyring(Data([1]))
+        #expect(relay.records[RelaySync.keyringID]?.body == Data([1]))
+        await #expect(throws: RelayError.self) { try await relay.client.createKeyring(Data([2])) }
+    }
 }
