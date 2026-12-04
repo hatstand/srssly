@@ -160,6 +160,25 @@ A record is `{id, version, body}`. The relay never looks inside `body`.
 - **Undecryptable bodies** (unknown epoch, bad tag) are set aside, never merged, and retried
   after fetching the keyring again.
 
+### Record content
+
+The content inside an envelope is one JSON object (UTF-8) with a `type`. Times are Unix
+milliseconds, and their names end in `Ms`. Readers ignore fields they don't know, and leave alone records whose `type` they
+don't know.
+
+```json
+{"type": "subscription", "id": "<UUID, lower case>", "feedURL": "https://…", "siteURL": "https://…",
+ "title": "xkcd", "folder": "Comics", "sortKey": "n", "cacheMode": "automatic",
+ "addedAtMs": 1700000000123, "modifiedAtMs": 1700000001500}
+{"type": "articleState", "key": "<subscription UUID>:<hash prefix>", "isRead": true,
+ "isStarred": false, "modifiedAtMs": 1700000001500}
+```
+
+`siteURL` and `folder` are left out when unset. The record name is `id` for a subscription
+and `key` for an article state, so a reader can find the local copy of any record it opens.
+`modifiedAtMs` breaks ties in the three-way merge: when both sides changed the same field since
+the base, the later `modifiedAtMs` wins, and the relay's copy wins an exact tie.
+
 ### Versions and sequence
 
 The relay keeps one counter per account. Every record write takes the next value, which is
