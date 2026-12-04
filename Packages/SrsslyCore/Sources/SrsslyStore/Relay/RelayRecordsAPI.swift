@@ -59,3 +59,35 @@ extension Data {
         self.init(base64Encoded: s)
     }
 }
+
+/// One page of the change feed.
+public struct RelayChangesPage: Equatable, Sendable {
+    public var changes: [RelayChange]
+    /// Where the next fetch starts. Opaque.
+    public var cursor: String
+    /// True when there are more changes past this page.
+    public var more: Bool
+}
+
+extension RelayClient {
+    /// `GET /v1/changes`: records written after `cursor`, oldest first, or
+    /// every live record with no cursor. Throws `reset_required` when the
+    /// cursor is no longer usable.
+    public func changes(after cursor: String?, limit: Int = 500) async throws -> RelayChangesPage {
+        struct Change: Decodable { var id: String, version: UInt64, body: String }
+        struct Response: Decodable { var changes: [Change], cursor: String, more: Bool }
+        // Cursors are base64url, which needs no escaping in a query.
+        let query = cursor.map { "cursor=\($0)&" } ?? ""
+        let (data, _) = try await send("GET", "/v1/changes?\(query)limit=\(limit)")
+        let response = try JSONDecoder().decode(Response.self, from: data)
+        return RelayChangesPage(
+            changes: try response.changes.map {
+                guard let id = Data(base64URL: $0.id), let body = Data(base64URL: $0.body) else {
+                    throw RelayError.malformedResponse
+                }
+                return RelayChange(id: id, version: $0.version, body: body)
+            },
+            cursor: response.cursor, more: response.more
+        )
+    }
+}
