@@ -42,6 +42,7 @@ extension RelaySync {
             }
         }
         let context = newContext()
+        try applyTombstones(changes.filter { $0.body.isEmpty }, in: context)
         for change in changes where change.id != Self.keyringID && !change.body.isEmpty {
             guard let sealer, let content = try? sealer.open(id: change.id, body: change.body) else {
                 state.setAside.removeAll { $0.id == change.id }
@@ -55,6 +56,8 @@ extension RelaySync {
                 log.error("Skipping a record this app can't read: \(error, privacy: .public)")
                 continue
             }
+            // Deleted here; the tombstone is on its way.
+            if state.deletions.contains(remote.name) { continue }
             if let local = try model(named: remote.name, in: context) {
                 // Our own write, or older than what we have.
                 let seen = UInt64(local.relayVersion)

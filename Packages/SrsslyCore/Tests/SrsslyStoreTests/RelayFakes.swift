@@ -87,6 +87,8 @@ struct FakeSealer: RecordSealer {
 
     static func id(_ name: String) -> Data { Data(name.utf8) }
 
+    func recordID(name: String) -> Data { Self.id(name) }
+
     func seal(name: String, content: Data) throws -> (id: Data, body: Data) {
         (Self.id(name), Data([keyring]) + content)
     }
