@@ -19,15 +19,19 @@ public protocol RelayKeys: Sendable {
 /// (docs/sync-protocol.md): merges happen here, the relay only sees sealed
 /// records.
 public actor RelaySync {
-    private let container: ModelContainer
-    private let client: RelayClient
+    let container: ModelContainer
+    let client: RelayClient
     private let keys: any RelayKeys
-    private let stateURL: URL
+    let stateURL: URL
     var state: RelaySyncState
-    private var sealer: (any RecordSealer)?
+    var sealer: (any RecordSealer)?
     let log = Logger(subsystem: "com.purplehatstands.srssly", category: "relay-sync")
     /// The author of this actor's saves, so they aren't sent back.
     static let author = "RelaySync"
+    private var running = false
+    private var runAgain = false
+    private var saveScheduled = false
+    private nonisolated(unsafe) var saveObserver: (any NSObjectProtocol)?
 
     public init(container: ModelContainer, client: RelayClient, keys: any RelayKeys, stateDirectory: URL) {
         self.container = container
@@ -36,6 +40,53 @@ public actor RelaySync {
         stateURL = stateDirectory.appending(path: "RelaySyncState.json")
         state = RelaySyncState.load(from: stateURL)
         sealer = state.keyring.flatMap { try? keys.openKeyring($0) }
+    }
+
+    deinit {
+        if let saveObserver { NotificationCenter.default.removeObserver(saveObserver) }
+    }
+
+    /// Syncs now, and soon after any local save from then on.
+    public func start() async {
+        if saveObserver == nil {
+            let author = Self.author
+            saveObserver = NotificationCenter.default.addObserver(
+                forName: ModelContext.didSave, object: nil, queue: nil
+            ) { [weak self] note in
+                guard (note.object as? ModelContext)?.author != author, let self else { return }
+                Task { await self.localSave() }
+            }
+        }
+        await sync()
+    }
+
+    /// Fetches, then sends. Calls made while one runs fold into one more run.
+    public func sync() async {
+        if running {
+            runAgain = true
+            return
+        }
+        running = true
+        defer { running = false }
+        repeat {
+            runAgain = false
+            do {
+                try await pull()
+                try await push()
+            } catch {
+                log.error("Relay sync failed: \(error, privacy: .public)")
+            }
+        } while runAgain
+    }
+
+    /// Waits a moment, so a burst of saves (e.g. marking a list read) goes
+    /// in one request.
+    private func localSave() async {
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        try? await Task.sleep(for: .seconds(2))
+        saveScheduled = false
+        await sync()
     }
 
     /// Opens record keys from a keyring body and keeps it for later launches.
