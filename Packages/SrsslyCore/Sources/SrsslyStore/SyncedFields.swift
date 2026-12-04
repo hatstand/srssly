@@ -1,7 +1,7 @@
 import Foundation
 
 // The synced values of each model, apart from bookkeeping, for comparing and
-// merging. Both sync paths (CloudKit and the relay) use these.
+// merging.
 
 /// The synced values of a subscription.
 public struct SubscriptionFields: Codable, Equatable, Sendable {

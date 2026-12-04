@@ -29,9 +29,9 @@ jobs:
           rustup component add llvm-tools
           ./scripts/check-app-lib.sh rust/target/aarch64-apple-ios/release/libsrssly_keys_ffi.a rust/target/aarch64-apple-ios-sim/release/libsrssly_keys_ffi.a
       - run: xcodegen generate
-      # XcodeGen rewrites the entitlements; without iCloud the app crashes at launch.
+      # XcodeGen rewrites the entitlements; without the associated domain, passkeys fail.
       - name: Check entitlements survived generation
-        run: git diff --exit-code App/Srssly.entitlements && grep -q iCloud.com.purplehatstands.srssly App/Srssly.entitlements
+        run: git diff --exit-code App/Srssly.entitlements && grep -q webcredentials:srssly.purplehatstands.com App/Srssly.entitlements
       - name: Check privacy manifest is bundled
         run: grep -q "PrivacyInfo.xcprivacy in Resources" Srssly.xcodeproj/project.pbxproj
       - run: ./scripts/xcodebuild.sh test
