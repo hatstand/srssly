@@ -223,10 +223,15 @@ final class LaunchTests: XCTestCase {
         list.tap()
         XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
 
-        // A sample feed; its page is titled with the feed's name.
-        app.staticTexts["xkcd"].firstMatch.tap()
+        // A sample feed; its page is titled with the feed's name. A tap that
+        // lands while the list is still sliding in can be dropped (seen on
+        // CI with the row on screen), so it tries up to three times.
         let feedPage = app.navigationBars["xkcd"]
-        XCTAssertTrue(feedPage.waitForExistence(timeout: 5), hierarchy(app))
+        for _ in 0..<3 where !feedPage.exists {
+            app.staticTexts["xkcd"].firstMatch.tap()
+            _ = feedPage.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(feedPage.exists, hierarchy(app))
         XCTAssertFalse(app.navigationBars["Subscriptions"].exists, hierarchy(app))
 
         feedPage.buttons.element(boundBy: 0).tap()
