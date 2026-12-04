@@ -9,10 +9,7 @@ struct SrsslyApp: App {
     let container: ModelContainer
     let refresher: FeedRefresher?
     let offlineCacher: OfflineCacher?
-    let cloudSync: CloudSync?
     let relayAccount: RelayAccount?
-
-    static let cloudContainerID = "iCloud.com.purplehatstands.srssly"
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -29,11 +26,6 @@ struct SrsslyApp: App {
         if let refresher, let offlineCacher {
             BackgroundCaching.register(refresher: refresher, cacher: offlineCacher)
         }
-        cloudSync = online ? CloudSync(
-            container: container,
-            cloudContainerID: Self.cloudContainerID,
-            stateDirectory: URL.applicationSupportDirectory
-        ) : nil
         relayAccount = online ? RelayAccount(container: container) : nil
     }
 
@@ -42,9 +34,7 @@ struct SrsslyApp: App {
             ContentView()
                 .environment(\.feedRefresher, refresher)
                 .environment(\.offlineCacher, offlineCacher)
-                .environment(\.cloudSync, cloudSync)
                 .environment(\.relayAccount, relayAccount)
-                .task { await cloudSync?.start() }
                 // Relay sync has no push: catch up on coming to the
                 // foreground, then every minute while open.
                 .task(id: scenePhase) {
@@ -110,6 +100,5 @@ struct SrsslyApp: App {
 extension EnvironmentValues {
     @Entry var feedRefresher: FeedRefresher? = nil
     @Entry var offlineCacher: OfflineCacher? = nil
-    @Entry var cloudSync: CloudSync? = nil
     @Entry var relayAccount: RelayAccount? = nil
 }

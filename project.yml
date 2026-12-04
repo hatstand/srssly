@@ -34,21 +34,11 @@ targets:
     # App/PrivacyInfo.xcprivacy (privacy manifest) is picked up from `sources`
     # as a resource; CI checks it lands in Copy Bundle Resources.
     #
-    # aps-environment stays `development`: exporting for App Store Connect
-    # re-signs with the distribution profile, which switches it (and the
-    # CloudKit environment) to production.
-    #
     # XcodeGen rewrites this file from `properties` on every run, so the
-    # entitlements must live here: a bare `path` leaves it empty, and the app
-    # crashes at launch creating its CKContainer.
+    # entitlements must live here: a bare `path` leaves it empty.
     entitlements:
       path: App/Srssly.entitlements
       properties:
-        aps-environment: development
-        com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.purplehatstands.srssly
-        com.apple.developer.icloud-services:
-          - CloudKit
         # Passkeys for the sync relay; the relay serves the association.
         com.apple.developer.associated-domains:
           - webcredentials:srssly.purplehatstands.com
@@ -59,8 +49,9 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Srssly
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.news
-        # Export compliance: only Apple's HTTPS and CloudKit encryption, which
-        # is exempt, so App Store Connect stops asking for every build.
+        # Export compliance, so App Store Connect stops asking for every build.
+        # Set when the app only used HTTPS and CloudKit; recheck it for the
+        # end-to-end encrypted sync before an App Store release.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         # Single-size 1024px icon (light + dark) in App/Assets.xcassets; light and dark source art is in design/.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
