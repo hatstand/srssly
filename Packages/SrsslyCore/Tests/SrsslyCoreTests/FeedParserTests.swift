@@ -266,6 +266,22 @@ import Testing
     }
 }
 
+/// blog.google (the Official Google Blog feed, via FeedBurner): each item
+/// has an `<author>` with its own `<title>` (the author's job title) and
+/// an `<og>` block, both after the item's real `<title>`. Saved 2026-12-06,
+/// first two items.
+@Suite struct GoogleBlogFeedTests {
+    @Test func titlesAndAuthorsComeFromTheRightElements() throws {
+        let feed = try FeedParser.parse(try Fixture.data("googleblog-rss.xml"))
+        #expect(feed.title == "The Official Google Blog")
+        #expect(feed.items.map(\.title) == [
+            "Googlebook\u{2019}s December update makes organizing, multitasking, and gaming easier.",
+            "Try Pillowfort, an experimental game creation tool built with game creators",
+        ])
+        #expect(feed.items.first?.author == "Alexander Kuscher")
+    }
+}
+
 @Suite struct FeedTitleTests {
     private func itemTitle(_ xml: String) throws -> String? {
         try FeedParser.parse(Data(xml.utf8)).items.first?.title
