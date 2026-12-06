@@ -146,6 +146,23 @@ import Testing
         #expect(!ArticleExtractor.isPicturePost(feedHTML: paragraph))
     }
 
+    /// Phoronix writes articles as text and `<br>`s around a picture, with
+    /// the author's bio in a real paragraph below; the bio used to win.
+    @Test func textBetweenLineBreaksIsTheArticleNotTheBioBelowIt() throws {
+        let sentence = "The kernel's zlib code dates from the late 1990s, and now it is being updated, finally. "
+        let page = """
+            <html><body><article>
+            <div class="content"><div style="text-align: center;"><img src="/deflate.png" width="800"></div>
+            \(String(repeating: sentence, count: 4))<br /><br />\(String(repeating: sentence, count: 3))<br /><br />More in <a href="/git">the pull</a>.
+            </div>
+            <div class="bio"><p>Michael Larabel is the principal author of Phoronix.com and founded the site in 2004, with a focus on Linux hardware, performance, graphics drivers, and other topics.</p></div>
+            </article></body></html>
+            """
+        let article = try #require(ArticleExtractor.extract(page, pageURL: URL(string: "https://www.phoronix.com/news/zlib")!))
+        #expect(article.html.contains("late 1990s"))
+        #expect(article.html.contains("deflate.png"))
+    }
+
     @Test func savedPagesRoundTrip() throws {
         let article = ArticleExtractor.Article(html: "<p>Hi</p>", title: nil)
         let saved = String(decoding: ArticleExtractor.savedPage(article), as: UTF8.self)

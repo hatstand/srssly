@@ -53,6 +53,7 @@ public enum ArticleExtractor {
         do {
             let title = pageTitle(doc)
             try removeChrome(body)
+            try wrapLooseText(body)
             guard let candidate = try topCandidate(body) else { return nil }
             let content = try assemble(candidate, doc: doc)
             try clean(content, title: title)
@@ -177,6 +178,30 @@ public enum ArticleExtractor {
         "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre",
         "section", "table", "ul",
     ]
+
+    /// Wraps text sitting directly in a container beside blocks (an
+    /// article written as text and `<br>`s around a picture, as on
+    /// Phoronix) in paragraphs, so it scores as the article does. As in
+    /// Readability.
+    private static func wrapLooseText(_ body: Element) throws {
+        for e in try body.select("div, section, article, main").array() {
+            let nodes = e.getChildNodes()
+            guard nodes.contains(where: { ($0 as? Element).map { blockTags.contains($0.tagNameNormal()) } ?? false }) else { continue }
+            var run: [Node] = []
+            func flush() throws {
+                defer { run = [] }
+                let text = run.map { ($0 as? TextNode)?.text() ?? (($0 as? Element).flatMap { try? $0.text() } ?? "") }.joined()
+                guard let first = run.first, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                let p = try e.ownerDocument()?.createElement("p") ?? Element(Tag.valueOf("p"), "")
+                try first.before(p)
+                for node in run { try p.appendChild(node) }
+            }
+            for node in nodes {
+                if let el = node as? Element, blockTags.contains(el.tagNameNormal()) { try flush() } else { run.append(node) }
+            }
+            try flush()
+        }
+    }
 
     /// The element whose paragraphs make it the article.
     struct Candidate {
