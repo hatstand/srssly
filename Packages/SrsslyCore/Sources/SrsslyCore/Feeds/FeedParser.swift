@@ -49,6 +49,11 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
 
     private var text = ""
     private var item: ParsedItem?
+    // Element nesting, so an item's title is only taken from a direct
+    // child: blog.google nests `<title>` (the author's job title) inside
+    // `<author>` and an `<og>` block.
+    private var depth = 0
+    private var itemDepth = 0
     private var inAuthor = false
     private var inImageOrTextInput = 0
     private var guidIsPermaLink = true
@@ -95,6 +100,7 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
             return
         }
 
+        depth += 1
         if rootElement == nil {
             rootElement = name
             switch (name, ns) {
@@ -116,10 +122,11 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
         switch (name, ns) {
         case ("item", ""), ("item", NS.rss1), ("entry", NS.atom):
             item = ParsedItem()
+            itemDepth = depth
             guidIsPermaLink = true
         case ("image", ""), ("image", NS.rss1), ("textInput", _), ("textinput", _):
             inImageOrTextInput += 1
-        case ("author", NS.atom):
+        case ("author", NS.atom), ("author", ""):
             inAuthor = true
         case ("title", NS.atom):
             titleIsText = ["text", "text/plain"].contains(attributes["type"] ?? "text")
@@ -178,11 +185,14 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
             if xhtmlTarget == "content" { item?.contentHTML = html } else { item?.summaryHTML = html }
             xhtmlTarget = nil
             text = ""
+            depth -= 1
             return
         }
 
         let value = text
         text = ""
+        let childOfItem = depth == itemDepth + 1
+        depth -= 1
 
         if inImageOrTextInput > 0 {
             if ["image", "textInput", "textinput"].contains(name) { inImageOrTextInput -= 1 }
@@ -190,13 +200,13 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
         }
 
         if item != nil {
-            endItemElement(name, ns, value)
+            endItemElement(name, ns, value, childOfItem: childOfItem)
         } else {
             endChannelElement(name, ns, value)
         }
     }
 
-    private func endItemElement(_ name: String, _ ns: String, _ value: String) {
+    private func endItemElement(_ name: String, _ ns: String, _ value: String, childOfItem: Bool) {
         switch (name, ns) {
         case ("item", ""), ("item", NS.rss1), ("entry", NS.atom):
             if var done = item {
@@ -206,7 +216,7 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
                 feed?.items.append(done)
             }
             item = nil
-        case ("title", _) where ns != NS.media:
+        case ("title", _) where ns != NS.media && childOfItem:
             item?.title = title(value)
         case ("link", ""), ("link", NS.rss1):
             item?.link = resolve(value) ?? item?.link
@@ -222,9 +232,13 @@ private final class ParserDelegate: NSObject, XMLParserDelegate {
             if item?.published == nil { item?.published = dates.parse(value) }
         case ("updated", NS.atom), ("modified", NS.atom):
             item?.updated = dates.parse(value)
-        case ("creator", NS.dc), ("author", ""):
+        case ("creator", NS.dc):
             if item?.author == nil { item?.author = nonEmpty(value) }
-        case ("name", NS.atom) where inAuthor:
+        case ("author", ""):
+            // Plain RSS author text, unless it had a `<name>` child.
+            if item?.author == nil { item?.author = nonEmpty(value) }
+            inAuthor = false
+        case ("name", NS.atom) where inAuthor, ("name", "") where inAuthor:
             if item?.author == nil { item?.author = nonEmpty(value) }
         case ("author", NS.atom):
             inAuthor = false
