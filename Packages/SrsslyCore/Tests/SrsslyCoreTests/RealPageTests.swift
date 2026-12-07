@@ -46,4 +46,15 @@ import Testing
         #expect(images.first == "https://s3.amazonaws.com/theoatmeal-img/comics/oracle_scars/oracle_scars.png")
         #expect(!images.contains { $0.contains("/thumbnails/") })
     }
+
+    /// Saved from a browser (images point at the saved copy's files).
+    @Test func phoronixGivesTheArticleNotTheAuthorBio() throws {
+        let page = try Fixture.string("phoronix-news-Linux-7.5-Zlib-Update.html")
+        let url = URL(string: "https://www.phoronix.com/news/Linux-7.5-Zlib-Update")!
+        let article = try #require(ArticleExtractor.extract(page, pageURL: url))
+        #expect(article.html.contains("Zlib 1.1.3 debuted back in July of 1998"))
+        #expect(article.html.contains("long overdue Zlib DEFLATE upgrade"))
+        #expect(!article.html.contains("principal author"), "the author bio below the article")
+        #expect(!article.html.contains("Related News"))
+    }
 }
