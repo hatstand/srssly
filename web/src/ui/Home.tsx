@@ -11,11 +11,12 @@ interface Props {
   onSignOut: () => void;
   /** Subscribes to a feed or site URL; resolves to the subscription's ID. */
   onAdd: (url: string) => Promise<string>;
+  onRemove: (id: string) => Promise<void>;
 }
 
 /** The signed-in app: subscriptions by folder, as the iOS app lists them, and the chosen
  *  source's articles. */
-export function Home({ library, onSyncNow, onSignOut, onAdd }: Props) {
+export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) {
   const [url, setURL] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string>();
@@ -120,6 +121,14 @@ export function Home({ library, onSyncNow, onSignOut, onAdd }: Props) {
           articles={articlesFor(library, source, kept)}
           selected={selected}
           onSelect={open}
+          onUnsubscribe={
+            source.kind === "feed"
+              ? () => {
+                  choose({ kind: "unread" });
+                  void onRemove(source.id);
+                }
+              : undefined
+          }
         />
       )}
       {library && <Reader library={library} articleKey={selected} />}

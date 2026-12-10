@@ -8,6 +8,8 @@ interface Props {
   articles: Article[];
   selected: string | undefined;
   onSelect: (key: string) => void;
+  /** Set when the list is one feed's. */
+  onUnsubscribe?: (() => void) | undefined;
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -34,8 +36,9 @@ export function snippet(article: Article): string {
 
 const PAGE = 300;
 
-export function ArticleList({ library, title, articles, selected, onSelect }: Props) {
+export function ArticleList({ library, title, articles, selected, onSelect, onUnsubscribe }: Props) {
   const [limit, setLimit] = useState(PAGE);
+  const [confirming, setConfirming] = useState(false);
   const feeds = new Map(library.subscriptions.map((s) => [s.id, s.title || s.feedURL]));
   return (
     <section className="list" aria-label="Articles">
@@ -49,6 +52,11 @@ export function ArticleList({ library, title, articles, selected, onSelect }: Pr
         >
           Mark all read
         </button>
+        {onUnsubscribe && (
+          <button type="button" className="link" onClick={() => (confirming ? onUnsubscribe() : setConfirming(true))} onBlur={() => setConfirming(false)}>
+            {confirming ? "Really unsubscribe?" : "Unsubscribe"}
+          </button>
+        )}
       </header>
       {articles.length === 0 && <p className="hint">Nothing here.</p>}
       <ol>

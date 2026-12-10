@@ -3,6 +3,7 @@ import { fromBase64Url, toBase64Url } from "../relay/base64";
 import type { RelayClient } from "../relay/client";
 import type { DB } from "../store/db";
 import { applyRemote, fields } from "./apply";
+import { pushDeletions } from "./delete";
 import { decodeRecord, encodeRecord, recordName, type RecordContent } from "./record";
 
 const MAX_WRITES = 200;
@@ -37,6 +38,7 @@ export async function push(db: DB, relay: RelayClient, session: Session): Promis
   if (keyring === undefined) return; // Nothing can be sealed before the first pull.
   const keys = session.openRecordKeys(fromBase64Url(keyring));
   try {
+    await pushDeletions(db, relay, keys);
     for (let round = 0; round < 3; round++) {
       const pending = await dirty(db);
       if (pending.length === 0) return;
