@@ -1,3 +1,5 @@
+import type { Enclosure } from "../feeds/types";
+
 export type CacheMode = "automatic" | "feedContent" | "extractedArticle" | "fullPage";
 
 /** A feed subscription. Synced: the fields are the relay record's (docs/sync-protocol.md). */
@@ -23,4 +25,30 @@ export interface ArticleState {
   isRead: boolean;
   isStarred: boolean;
   modifiedAtMs: number;
+}
+
+/** A feed item kept in this browser. Not synced: every client fetches feeds itself. */
+export interface Article {
+  /** `<subscription UUID>:<hash prefix>`, the same as on iOS (see articleKey). */
+  key: string;
+  subscriptionID: string;
+  guid?: string;
+  title: string;
+  link?: string;
+  author?: string;
+  /** Published, else updated, else when first seen. */
+  dateMs: number;
+  summaryHTML?: string;
+  contentHTML?: string;
+  enclosures: Enclosure[];
+  firstSeenAtMs: number;
+}
+
+/** Per-feed fetch bookkeeping in this browser. */
+export interface FetchState {
+  subscriptionID: string;
+  etag?: string;
+  lastModified?: string;
+  lastFetchedAtMs?: number;
+  lastError?: string;
 }
