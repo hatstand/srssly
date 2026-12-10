@@ -16,12 +16,19 @@ interface Props {
 export function Home({ library, onSyncNow, onSignOut }: Props) {
   const [source, setSource] = useState<Source>({ kind: "unread" });
   const [selected, setSelected] = useState<string>();
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
   const choose = (next: Source) => {
     setSource(next);
     setSelected(undefined);
+    setKept(new Set());
+  };
+  const open = (key: string) => {
+    setSelected(key);
+    setKept((keys) => new Set(keys).add(key));
+    void library?.setState([key], { isRead: true });
   };
   const item = (target: Source, label: string, count?: number, error?: string) => (
     <li key={target.kind === "feed" ? target.id : target.kind}>
@@ -73,9 +80,9 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
         <ArticleList
           library={library}
           title={sourceTitle(library, source)}
-          articles={articlesFor(library, source)}
+          articles={articlesFor(library, source, kept)}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={open}
         />
       )}
       {library && <Reader library={library} articleKey={selected} />}

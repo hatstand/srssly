@@ -16,6 +16,8 @@ export class Library {
   loaded = false;
 
   readonly db: DB;
+  /** Called after a local edit, so sync can send it. */
+  onEdit: () => void = () => {};
   private version = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -55,6 +57,27 @@ export class Library {
     let count = 0;
     for (const article of this.articles) if (article.subscriptionID === subscriptionID && !this.isRead(article.key)) count++;
     return count;
+  }
+
+  isStarred(key: string): boolean {
+    return this.states.get(key)?.isStarred ?? false;
+  }
+
+  /** Marks articles read or unread, starred or not. Synced: only states that change get a
+   *  new modifiedAtMs. */
+  async setState(keys: string[], edit: Partial<Pick<ArticleState, "isRead" | "isStarred">>, nowMs = Date.now()): Promise<void> {
+    const changed: ArticleState[] = [];
+    for (const key of keys) {
+      const old = this.states.get(key) ?? { key, isRead: false, isStarred: false, modifiedAtMs: 0 };
+      const next = { ...old, ...edit, modifiedAtMs: nowMs };
+      if (next.isRead !== old.isRead || next.isStarred !== old.isStarred) changed.push(next);
+    }
+    if (changed.length === 0) return;
+    const tx = this.db.transaction("states", "readwrite");
+    await Promise.all([...changed.map((state) => tx.store.put(state)), tx.done]);
+    for (const state of changed) this.states.set(state.key, state);
+    this.changed();
+    this.onEdit();
   }
 
   setSync(status: SyncStatus): void {

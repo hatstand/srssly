@@ -73,7 +73,18 @@ button {
 .link {
   color: var(--muted);
   font-size: 0.85rem;
+}
+.sidebar > .link {
   padding: 1rem 0.9rem;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.actions {
+  display: flex;
+  gap: 1rem;
+  margin: -1rem 0 1.5rem;
 }
 .hint,
 .error {

@@ -15,6 +15,8 @@ export function Reader({ library, articleKey }: Props) {
   if (article === undefined) {
     return <section className="reader" aria-label="Article" />;
   }
+  const starred = library.isStarred(article.key);
+  const read = library.isRead(article.key);
   const byline = [sub?.title, article.author, formatDate(article.dateMs)].filter(Boolean).join(" · ");
   return (
     <section className="reader" aria-label="Article">
@@ -29,6 +31,14 @@ export function Reader({ library, articleKey }: Props) {
           )}
         </h1>
         <p className="byline">{byline}</p>
+        <p className="actions">
+          <button type="button" className="link" onClick={() => void library.setState([article.key], { isStarred: !starred })}>
+            {starred ? "★ Starred" : "☆ Star"}
+          </button>
+          <button type="button" className="link" onClick={() => void library.setState([article.key], { isRead: !read })}>
+            {read ? "Mark unread" : "Mark read"}
+          </button>
+        </p>
         {/* Sanitised by renderArticle (DOMPurify). */}
         <div className="content" dangerouslySetInnerHTML={{ __html: html }} />
       </article>

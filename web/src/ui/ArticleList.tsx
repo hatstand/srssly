@@ -41,6 +41,14 @@ export function ArticleList({ library, title, articles, selected, onSelect }: Pr
     <section className="list" aria-label="Articles">
       <header className="pane-header">
         <h2>{title}</h2>
+        <button
+          type="button"
+          className="link"
+          disabled={!articles.some((a) => !library.isRead(a.key))}
+          onClick={() => void library.setState(articles.map((a) => a.key), { isRead: true })}
+        >
+          Mark all read
+        </button>
       </header>
       {articles.length === 0 && <p className="hint">Nothing here.</p>}
       <ol>
@@ -53,7 +61,7 @@ export function ArticleList({ library, title, articles, selected, onSelect }: Pr
             >
               <span className="meta">
                 <span className="feed">{feeds.get(article.subscriptionID)}</span>
-                {library.states.get(article.key)?.isStarred && <span className="star">★</span>}
+                {library.isStarred(article.key) && <span className="star">★</span>}
                 <time dateTime={new Date(article.dateMs).toISOString()}>{formatDate(article.dateMs)}</time>
               </span>
               <span className="title">{article.title}</span>
