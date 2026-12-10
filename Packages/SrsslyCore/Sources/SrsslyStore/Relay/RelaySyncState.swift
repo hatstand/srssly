@@ -1,10 +1,13 @@
 import Foundation
+import SwiftData
 
 /// A model whose record syncs through the relay.
-protocol RelaySynced: AnyObject {
+protocol RelaySynced: PersistentModel {
     var relayVersion: Int64 { get set }
     var relayBase: Data? { get set }
     var relayRecord: RelayRecord { get }
+    /// Merges the relay's copy, at `version`, into this model.
+    func mergeRelay(_ remote: RelayRecord, version: UInt64)
 }
 
 extension RelaySynced {
@@ -56,6 +59,8 @@ struct RelaySyncState: Codable, Equatable {
     /// Records that couldn't be opened yet (e.g. fetched before the keyring
     /// that opens them), retried when the keyring changes.
     var setAside: [RelayChange] = []
+    /// Names of records deleted here that the relay hasn't heard about yet.
+    var deletions: Set<String> = []
 
     static func load(from url: URL) -> RelaySyncState {
         (try? JSONDecoder().decode(Self.self, from: Data(contentsOf: url))) ?? RelaySyncState()

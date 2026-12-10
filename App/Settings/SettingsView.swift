@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var alertsAllowed: Bool?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(\.relayAccount) private var relayAccount
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("The count updates when feeds refresh in the background and when you leave the app. Alerts sum up each background refresh that finds new articles.")
                 }
+                if let relayAccount { SyncSettingsSection(account: relayAccount) }
                 Section("About") {
                     // From the Rust key core, so this also shows it is linked in.
                     LabeledContent("Key Format", value: String(SrsslyKeys.formatVersion()))

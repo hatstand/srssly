@@ -49,6 +49,9 @@ targets:
           - iCloud.com.purplehatstands.srssly
         com.apple.developer.icloud-services:
           - CloudKit
+        # Passkeys for the sync relay; the relay serves the association.
+        com.apple.developer.associated-domains:
+          - webcredentials:srssly.purplehatstands.com
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.purplehatstands.srssly

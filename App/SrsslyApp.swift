@@ -10,6 +10,7 @@ struct SrsslyApp: App {
     let refresher: FeedRefresher?
     let offlineCacher: OfflineCacher?
     let cloudSync: CloudSync?
+    let relayAccount: RelayAccount?
 
     static let cloudContainerID = "iCloud.com.purplehatstands.srssly"
 
@@ -33,6 +34,7 @@ struct SrsslyApp: App {
             cloudContainerID: Self.cloudContainerID,
             stateDirectory: URL.applicationSupportDirectory
         ) : nil
+        relayAccount = online ? RelayAccount(container: container) : nil
     }
 
     var body: some Scene {
@@ -41,7 +43,17 @@ struct SrsslyApp: App {
                 .environment(\.feedRefresher, refresher)
                 .environment(\.offlineCacher, offlineCacher)
                 .environment(\.cloudSync, cloudSync)
+                .environment(\.relayAccount, relayAccount)
                 .task { await cloudSync?.start() }
+                // Relay sync has no push: catch up on coming to the
+                // foreground, then every minute while open.
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        await relayAccount?.sync?.sync()
+                        try? await Task.sleep(for: .seconds(60))
+                    }
+                }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
@@ -52,9 +64,10 @@ struct SrsslyApp: App {
                 if offlineCacher != nil { BackgroundCaching.schedule() }
             }
         }
-        .backgroundTask(.appRefresh(BackgroundRefresh.refreshID)) { [container, refresher, offlineCacher] in
+        .backgroundTask(.appRefresh(BackgroundRefresh.refreshID)) { [container, refresher, offlineCacher, relayAccount] in
             // Schedule the next one first, in case this run is cut short.
             BackgroundRefresh.schedule()
+            await relayAccount?.sync?.sync()
             let summary = await refresher?.refresh()
             // Badge first: it is quick, and what the user sees.
             await AppBadge.update(container: container)
@@ -98,4 +111,5 @@ extension EnvironmentValues {
     @Entry var feedRefresher: FeedRefresher? = nil
     @Entry var offlineCacher: OfflineCacher? = nil
     @Entry var cloudSync: CloudSync? = nil
+    @Entry var relayAccount: RelayAccount? = nil
 }
