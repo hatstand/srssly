@@ -1,5 +1,5 @@
 import type { DB } from "./db";
-import type { ArticleState, Subscription } from "./model";
+import type { Article, ArticleState, FetchState, Subscription } from "./model";
 
 export type SyncStatus = { state: "idle" } | { state: "syncing" } | { state: "failed"; message: string };
 
@@ -9,6 +9,9 @@ export type SyncStatus = { state: "idle" } | { state: "syncing" } | { state: "fa
 export class Library {
   subscriptions: Subscription[] = [];
   states = new Map<string, ArticleState>();
+  /** Newest first. */
+  articles: Article[] = [];
+  fetchStates = new Map<string, FetchState>();
   sync: SyncStatus = { state: "idle" };
   loaded = false;
 
@@ -29,12 +32,29 @@ export class Library {
 
   /** Reads everything again, after a load or a sync. */
   async reload(): Promise<void> {
-    const tx = this.db.transaction(["subscriptions", "states"]);
-    const [subscriptions, states] = await Promise.all([tx.objectStore("subscriptions").getAll(), tx.objectStore("states").getAll()]);
+    const tx = this.db.transaction(["subscriptions", "states", "articles", "fetchState"]);
+    const [subscriptions, states, articles, fetchStates] = await Promise.all([
+      tx.objectStore("subscriptions").getAll(),
+      tx.objectStore("states").getAll(),
+      tx.objectStore("articles").getAll(),
+      tx.objectStore("fetchState").getAll(),
+    ]);
     this.subscriptions = subscriptions.sort((a, b) => compare(a.sortKey, b.sortKey) || compare(a.id, b.id));
     this.states = new Map(states.map((state) => [state.key, state]));
+    this.articles = articles.sort((a, b) => b.dateMs - a.dateMs || compare(a.key, b.key));
+    this.fetchStates = new Map(fetchStates.map((state) => [state.subscriptionID, state]));
     this.loaded = true;
     this.changed();
+  }
+
+  isRead(key: string): boolean {
+    return this.states.get(key)?.isRead ?? false;
+  }
+
+  unreadCount(subscriptionID: string): number {
+    let count = 0;
+    for (const article of this.articles) if (article.subscriptionID === subscriptionID && !this.isRead(article.key)) count++;
+    return count;
   }
 
   setSync(status: SyncStatus): void {

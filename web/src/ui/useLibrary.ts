@@ -5,6 +5,7 @@ import { openLibraryDB } from "../store/db";
 import { Library } from "../store/library";
 import { SyncLoop } from "../sync/loop";
 import { pull } from "../sync/pull";
+import { refreshDue } from "../feeds/refresh";
 
 /** The signed-in account's library, loaded from this browser first and then kept in sync.
  *  Undefined until IndexedDB opens. */
@@ -19,7 +20,11 @@ export function useLibrary(session: Session, relay: RelayClient): { library: Lib
       if (cancelled) return close();
       const library = new Library(db);
       await library.reload();
-      const sync = new SyncLoop(library, () => pull(db, relay, session));
+      // Sync first, so feeds added on another device are fetched in the same run.
+      const sync = new SyncLoop(library, async () => {
+        await pull(db, relay, session);
+        await refreshDue(db, relay);
+      });
       if (cancelled) return close();
       stop = sync.start();
       setOpened({ library, sync });

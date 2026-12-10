@@ -101,10 +101,23 @@ button {
   color: var(--muted);
 }
 .source {
+  display: flex;
+  gap: 0.5rem;
   padding: 0.28rem 0.9rem;
+}
+.source .label {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.source .count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.source .failing {
+  color: var(--accent);
 }
 @media (max-width: 760px) {
   .app {

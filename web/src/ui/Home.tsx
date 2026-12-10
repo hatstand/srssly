@@ -30,8 +30,10 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
             {folder && <h2>{folder}</h2>}
             <ul>
               {subs.map((sub) => (
-                <li key={sub.id} className="source">
-                  {sub.title || sub.feedURL}
+                <li key={sub.id} className="source" title={library?.fetchStates.get(sub.id)?.lastError}>
+                  <span className="label">{sub.title || sub.feedURL}</span>
+                  {library?.fetchStates.get(sub.id)?.lastError && <span className="failing">⚠</span>}
+                  {library?.unreadCount(sub.id) ? <span className="count">{library.unreadCount(sub.id)}</span> : null}
                 </li>
               ))}
             </ul>
