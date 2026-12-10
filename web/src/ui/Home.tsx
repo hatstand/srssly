@@ -92,8 +92,12 @@ export function Home({ library, onSyncNow, onSignOut, onAdd }: Props) {
         ))}
         <form className="add-feed" onSubmit={(event) => void add(event)}>
           <input
-            type="url"
+            // Not type="url": that refuses "xkcd.com", which addSubscription takes.
+            type="text"
             inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="Feed or site URL"
             aria-label="Feed or site URL"
             required
