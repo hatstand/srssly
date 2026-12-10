@@ -29,13 +29,16 @@ async function put(tx: Tx, record: RecordContent): Promise<void> {
 
 /** Applies one record from the relay in one transaction: a tombstone deletes the local
  *  copy; otherwise local edits the relay hasn't seen are merged with it, else the relay's
- *  copy replaces ours. Older versions than one already seen are ignored. */
-export async function applyRemote(db: DB, remote: RemoteRecord): Promise<void> {
+ *  copy replaces ours. A version already seen is skipped, and so is an older one unless
+ *  `restarted`: a fetch from no cursor may follow a relay restored from a backup, where
+ *  versions can go backwards. */
+export async function applyRemote(db: DB, remote: RemoteRecord, restarted = false): Promise<void> {
+  const unseen = (seen: number) => remote.version !== seen && (restarted || remote.version > seen);
   const tx = transaction(db);
   const relay = tx.objectStore("relay");
   if (remote.content === undefined) {
     const entry = await relay.index("byId").get(remote.id);
-    if (entry !== undefined && remote.version > entry.version) {
+    if (entry !== undefined && unseen(entry.version)) {
       await tx.objectStore(entry.base.type === "subscription" ? "subscriptions" : "states").delete(entry.name);
       await relay.delete(entry.name);
     }
@@ -43,7 +46,7 @@ export async function applyRemote(db: DB, remote: RemoteRecord): Promise<void> {
   }
   const name = recordName(remote.content);
   const entry = await relay.get(name);
-  if (entry === undefined || remote.version > entry.version) {
+  if (entry === undefined || unseen(entry.version)) {
     const ours = await local(tx, remote.content);
     const edited = ours !== undefined && (entry === undefined || fields(ours) !== fields(entry.base));
     await put(tx, edited ? mergeRecord(entry?.base, ours, remote.content) : remote.content);

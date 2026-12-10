@@ -35,6 +35,15 @@ describe("applyRemote", () => {
     expect(await db.get("subscriptions", "s1")).toMatchObject({ title: "B", modifiedAtMs: 2 });
   });
 
+  it("takes an older version in a fetch from no cursor, after a relay restore", async () => {
+    const db = await fresh();
+    await applyRemote(db, { id: "ID1", version: 5, content: record() });
+    await applyRemote(db, { id: "ID1", version: 5, content: record({ title: "same version" }) }, true);
+    await applyRemote(db, { id: "ID1", version: 2, content: record({ title: "restored", modifiedAtMs: 2 }) }, true);
+    expect(await db.get("subscriptions", "s1")).toMatchObject({ title: "restored" });
+    expect((await db.get("relay", "s1"))?.version).toBe(2);
+  });
+
   it("merges with local edits the relay hasn't seen", async () => {
     const db = await fresh();
     await applyRemote(db, { id: "ID1", version: 3, content: record() });
