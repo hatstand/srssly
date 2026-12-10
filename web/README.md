@@ -9,6 +9,16 @@ Vite, React and TypeScript with `strict` plus the stricter extras
 relay's content security policy allows only the app's own scripts and
 styles: no inline scripts or styles, no third-party hosts.
 
+The key core (`rust/srssly-keys-wasm`) runs in the browser as WebAssembly,
+so the web app unlocks, signs and decrypts exactly as iOS does. Build it
+once, and again after changing the Rust (needs rustup):
+
+```sh
+cd web
+scripts/install-wasm-bindgen.sh   # the wasm-bindgen CLI matching Cargo.lock
+npm run keys                      # src/keys/pkg, not checked in
+```
+
 ```sh
 cd web
 npm install
