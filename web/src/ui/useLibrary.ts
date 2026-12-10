@@ -1,0 +1,39 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Session } from "../keys";
+import type { RelayClient } from "../relay/client";
+import { openLibraryDB } from "../store/db";
+import { Library } from "../store/library";
+import { SyncLoop } from "../sync/loop";
+import { pull } from "../sync/pull";
+
+/** The signed-in account's library, loaded from this browser first and then kept in sync.
+ *  Undefined until IndexedDB opens. */
+export function useLibrary(session: Session, relay: RelayClient): { library: Library | undefined; sync: SyncLoop | undefined } {
+  const [opened, setOpened] = useState<{ library: Library; sync: SyncLoop }>();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let close: (() => void) | undefined;
+    let cancelled = false;
+    void openLibraryDB(session.accountId).then(async (db) => {
+      close = () => db.close();
+      if (cancelled) return close();
+      const library = new Library(db);
+      await library.reload();
+      const sync = new SyncLoop(library, () => pull(db, relay, session));
+      if (cancelled) return close();
+      stop = sync.start();
+      setOpened({ library, sync });
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+      close?.();
+      setOpened(undefined);
+    };
+  }, [session, relay]);
+  useSyncExternalStore(opened?.library.subscribe ?? noSubscribe, opened?.library.snapshot ?? zero, opened?.library.snapshot ?? zero);
+  return { library: opened?.library, sync: opened?.sync };
+}
+
+const noSubscribe = () => () => {};
+const zero = () => 0;

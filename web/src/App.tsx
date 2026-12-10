@@ -1,20 +1,16 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Account } from "./auth/account";
+import type { Session } from "./keys";
+import type { RelayClient } from "./relay/client";
+import { Home } from "./ui/Home";
+import { useLibrary } from "./ui/useLibrary";
 
 export function App({ account }: { account: Account }) {
   const state = useSyncExternalStore(account.subscribe, account.snapshot, account.snapshot);
   useEffect(() => void account.start(), [account]);
 
   if (state.status === "signedIn") {
-    return (
-      <main className="placeholder">
-        <h1>Srssly</h1>
-        <p>Signed in to sync.</p>
-        <button type="button" onClick={() => void account.signOut()}>
-          Sign out
-        </button>
-      </main>
-    );
+    return <SignedIn session={state.session} relay={state.relay} onSignOut={() => void account.signOut()} />;
   }
   return (
     <main className="placeholder">
@@ -26,4 +22,9 @@ export function App({ account }: { account: Account }) {
       {state.status === "signedOut" && state.error && <p role="alert">{state.error}</p>}
     </main>
   );
+}
+
+function SignedIn({ session, relay, onSignOut }: { session: Session; relay: RelayClient; onSignOut: () => void }) {
+  const { library, sync } = useLibrary(session, relay);
+  return <Home library={library} onSyncNow={() => void sync?.syncNow()} onSignOut={onSignOut} />;
 }
