@@ -15,7 +15,7 @@ const render = (library: Partial<Library>) =>
 describe("Home", () => {
   it("lists subscriptions under their folders, falling back to the feed URL", () => {
     const html = render({ loaded: true, sync: { state: "idle" }, subscriptions: [sub("a", "xkcd", "Comics"), sub("b", ""), sub("c", "SMBC", "Comics")] });
-    expect(html).toMatch(/<h2>Comics<\/h2><ul><li[^>]*><span[^>]*>xkcd<\/span><\/li><li[^>]*><span[^>]*>SMBC<\/span><\/li><\/ul>/);
+    expect(html).toMatch(/<h2>Comics<\/h2><ul><li><button[^>]*><span[^>]*>xkcd<\/span><\/button><\/li><li><button[^>]*><span[^>]*>SMBC/);
     expect(html).toContain("https://b.test/feed");
   });
 
@@ -30,7 +30,7 @@ describe("Home", () => {
       states: new Map([["a:2", { key: "a:2", isRead: true, isStarred: false, modifiedAtMs: 0 }]]),
       fetchStates: new Map([["a", { subscriptionID: "a", lastError: "HTTP 404" }]]),
     });
-    expect(html).toContain('<span class="count">1</span>');
+    expect(html).toMatch(/xkcd<\/span><span class="failing">⚠<\/span><span class="count">1<\/span>/);
     expect(html).toContain('title="HTTP 404"');
   });
 

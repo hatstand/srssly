@@ -1,5 +1,8 @@
+import { useState } from "react";
 import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
+import { ArticleList } from "./ArticleList";
+import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
 
 interface Props {
   library: Library | undefined;
@@ -7,11 +10,33 @@ interface Props {
   onSignOut: () => void;
 }
 
-/** The signed-in app: subscriptions by folder, as the iOS app lists them. */
+/** The signed-in app: subscriptions by folder, as the iOS app lists them, and the chosen
+ *  source's articles. */
 export function Home({ library, onSyncNow, onSignOut }: Props) {
+  const [source, setSource] = useState<Source>({ kind: "unread" });
+  const [selected, setSelected] = useState<string>();
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
+  const choose = (next: Source) => {
+    setSource(next);
+    setSelected(undefined);
+  };
+  const item = (target: Source, label: string, count?: number, error?: string) => (
+    <li key={target.kind === "feed" ? target.id : target.kind}>
+      <button
+        type="button"
+        className={`source${sameSource(target, source) ? " selected" : ""}`}
+        title={error}
+        onClick={() => choose(target)}
+      >
+        <span className="label">{label}</span>
+        {error && <span className="failing">⚠</span>}
+        {count ? <span className="count">{count}</span> : null}
+      </button>
+    </li>
+  );
+  const totalUnread = library?.articles.filter((a) => !library.isRead(a.key)).length;
   return (
     <div className="app">
       <nav className="sidebar" aria-label="Subscriptions">
@@ -22,6 +47,10 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
           </button>
         </header>
         {sync?.state === "failed" && <p className="error">Couldn't sync: {sync.message}</p>}
+        <ul>
+          {item({ kind: "unread" }, "All unread", totalUnread)}
+          {item({ kind: "starred" }, "Starred")}
+        </ul>
         {library?.loaded && library.subscriptions.length === 0 && (
           <p className="hint">{sync?.state === "syncing" ? "Syncing…" : "No subscriptions yet."}</p>
         )}
@@ -29,13 +58,9 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
           <section key={folder} className="folder" aria-label={folder || "Subscriptions"}>
             {folder && <h2>{folder}</h2>}
             <ul>
-              {subs.map((sub) => (
-                <li key={sub.id} className="source" title={library?.fetchStates.get(sub.id)?.lastError}>
-                  <span className="label">{sub.title || sub.feedURL}</span>
-                  {library?.fetchStates.get(sub.id)?.lastError && <span className="failing">⚠</span>}
-                  {library?.unreadCount(sub.id) ? <span className="count">{library.unreadCount(sub.id)}</span> : null}
-                </li>
-              ))}
+              {subs.map((sub) =>
+                item({ kind: "feed", id: sub.id }, sub.title || sub.feedURL, library?.unreadCount(sub.id), library?.fetchStates.get(sub.id)?.lastError),
+              )}
             </ul>
           </section>
         ))}
@@ -43,6 +68,15 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
           Sign out
         </button>
       </nav>
+      {library && (
+        <ArticleList
+          library={library}
+          title={sourceTitle(library, source)}
+          articles={articlesFor(library, source)}
+          selected={selected}
+          onSelect={setSelected}
+        />
+      )}
     </div>
   );
 }
