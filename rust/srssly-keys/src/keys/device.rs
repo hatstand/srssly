@@ -154,7 +154,11 @@ mod tests {
     fn rejects_weak_secrets_and_bad_formats() {
         let root = test_root(1);
         assert!(root.seal_for_device(&account(), &[0; 32], b"").is_err());
-        let mut sealed = root.seal_for_device(&account(), &secret(5), b"").unwrap();
+        // A fixed nonce: with a random one, dropping the version byte leaves
+        // the nonce's first byte in front, which is a valid version 1 in 256.
+        let mut sealed = root
+            .seal_for_device_with_nonce(&account(), &secret(5), b"", [3; 12])
+            .unwrap();
         let short = RootSecret::open_device_seal(&account(), &secret(5), b"", &sealed[1..]);
         assert!(matches!(short, Err(Error::UnsupportedVersion(_))));
         sealed.push(0);
