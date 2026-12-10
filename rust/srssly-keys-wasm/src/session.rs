@@ -143,17 +143,17 @@ impl Session {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const ORIGIN: &str = "https://srssly.purplehatstands.com";
 
-    fn prf_bytes(first: u8) -> Vec<u8> {
+    pub(crate) fn prf_bytes(first: u8) -> Vec<u8> {
         (0..32).map(|i| first.wrapping_add(i)).collect()
     }
 
     /// An account made the way the iPhone makes one, as its key record's JSON.
-    fn account() -> (AccountKeys, String) {
+    pub(crate) fn account() -> (AccountKeys, String) {
         let mut prf: [u8; 32] = prf_bytes(1).try_into().unwrap();
         let prf = PrfOutput::from_bytes(&mut prf).unwrap();
         let (keys, _root) = AccountKeys::create_with_prf(b"cred", &prf, "iPhone").unwrap();

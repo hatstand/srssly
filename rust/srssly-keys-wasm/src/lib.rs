@@ -3,8 +3,10 @@
 //! root secret stays inside WebAssembly, and JavaScript gets account IDs,
 //! signed headers and sealed records.
 
+mod records;
 mod session;
 
+pub use records::{RecordKeys, SealedRecord, keyring_record_id};
 pub use session::{
     Session, SignedHeaders, prf_input, session_from_device_seal, unlock_with_passkey,
 };
