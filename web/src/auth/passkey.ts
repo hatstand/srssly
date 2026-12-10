@@ -1,4 +1,5 @@
 import type { Keys, Session } from "../keys";
+import { toBase64Url } from "../relay/base64";
 import type { RelayClient } from "../relay/client";
 
 /** The passkeys' relying party: the relay's own domain, shared with the iOS app. */
@@ -49,7 +50,7 @@ export async function getPasskey(keys: Keys, credentials: CredentialsContainer =
 /** The relay's lookup key for a passkey: base64url SHA-256 of its credential ID. */
 export async function credentialHash(credentialId: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", credentialId));
-  return btoa(String.fromCharCode(...digest)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return toBase64Url(digest);
 }
 
 /** The key record (AccountKeys JSON) of the account a passkey belongs to.
