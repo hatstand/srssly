@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
+import { Reader } from "./Reader";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
 
 interface Props {
@@ -77,6 +78,7 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
           onSelect={setSelected}
         />
       )}
+      {library && <Reader library={library} articleKey={selected} />}
     </div>
   );
 }

@@ -190,3 +190,53 @@ button {
   display: block;
   margin: 1rem auto;
 }
+.reader article {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+.reader h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  margin: 0 0 0.3rem;
+}
+.reader h1 a {
+  color: inherit;
+  text-decoration: none;
+}
+.byline {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0 0 1.5rem;
+}
+.content {
+  font-family: ui-serif, Georgia, serif;
+  font-size: 1.12rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+.content a {
+  color: var(--accent);
+}
+.content img,
+.content video {
+  max-width: 100%;
+  height: auto;
+}
+.content pre {
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.content blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.srssly-hover-text {
+  font-family: system-ui, sans-serif;
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-style: italic;
+  margin-top: 0.4rem;
+}
