@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
@@ -9,11 +9,16 @@ interface Props {
   library: Library | undefined;
   onSyncNow: () => void;
   onSignOut: () => void;
+  /** Subscribes to a feed or site URL; resolves to the subscription's ID. */
+  onAdd: (url: string) => Promise<string>;
 }
 
 /** The signed-in app: subscriptions by folder, as the iOS app lists them, and the chosen
  *  source's articles. */
-export function Home({ library, onSyncNow, onSignOut }: Props) {
+export function Home({ library, onSyncNow, onSignOut, onAdd }: Props) {
+  const [url, setURL] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string>();
   const [source, setSource] = useState<Source>({ kind: "unread" });
   const [selected, setSelected] = useState<string>();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
@@ -44,6 +49,19 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
       </button>
     </li>
   );
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    setAdding(true);
+    setAddError(undefined);
+    try {
+      choose({ kind: "feed", id: await onAdd(url) });
+      setURL("");
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAdding(false);
+    }
+  };
   const totalUnread = library?.articles.filter((a) => !library.isRead(a.key)).length;
   return (
     <div className="app">
@@ -72,6 +90,21 @@ export function Home({ library, onSyncNow, onSignOut }: Props) {
             </ul>
           </section>
         ))}
+        <form className="add-feed" onSubmit={(event) => void add(event)}>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="Feed or site URL"
+            aria-label="Feed or site URL"
+            required
+            value={url}
+            onChange={(event) => setURL(event.target.value)}
+          />
+          <button type="submit" disabled={adding}>
+            {adding ? "Adding…" : "Add"}
+          </button>
+        </form>
+        {addError && <p className="error">{addError}</p>}
         <button type="button" className="link" onClick={onSignOut}>
           Sign out
         </button>

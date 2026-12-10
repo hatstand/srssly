@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Account } from "./auth/account";
 import type { Session } from "./keys";
 import type { RelayClient } from "./relay/client";
+import { addSubscription } from "./feeds/add";
 import { Home } from "./ui/Home";
 import { useLibrary } from "./ui/useLibrary";
 
@@ -26,5 +27,12 @@ export function App({ account }: { account: Account }) {
 
 function SignedIn({ session, relay, onSignOut }: { session: Session; relay: RelayClient; onSignOut: () => void }) {
   const { library, sync } = useLibrary(session, relay);
-  return <Home library={library} onSyncNow={() => void sync?.syncNow()} onSignOut={onSignOut} />;
+  const onAdd = async (url: string) => {
+    if (!library) throw new Error("Still loading.");
+    const sub = await addSubscription(library.db, relay, url);
+    await library.reload();
+    library.onEdit();
+    return sub.id;
+  };
+  return <Home library={library} onSyncNow={() => void sync?.syncNow()} onSignOut={onSignOut} onAdd={onAdd} />;
 }

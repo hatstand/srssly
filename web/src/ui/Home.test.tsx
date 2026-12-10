@@ -10,7 +10,7 @@ const sub = (id: string, title: string, folder?: string): Subscription => ({
   ...(folder ? { folder } : {}),
 });
 const render = (library: Partial<Library>) =>
-  renderToString(<Home library={Object.assign(new Library({} as DB), library)} onSyncNow={() => {}} onSignOut={() => {}} />);
+  renderToString(<Home library={Object.assign(new Library({} as DB), library)} onSyncNow={() => {}} onSignOut={() => {}} onAdd={async () => ""} />);
 
 describe("Home", () => {
   it("lists subscriptions under their folders, falling back to the feed URL", () => {

@@ -60,7 +60,7 @@ async function updateSubscription(db: DB, id: string, feed: ParsedFeed, movedTo:
 }
 
 /** Adds new items and updates changed ones; publishers fix typos and add content later. */
-async function upsertArticles(db: DB, subscriptionID: string, feed: ParsedFeed, nowMs: number) {
+export async function upsertArticles(db: DB, subscriptionID: string, feed: ParsedFeed, nowMs: number) {
   const keyed: [string, ParsedFeed["items"][number]][] = [];
   for (const item of feed.items) {
     keyed.push([await articleKey(subscriptionID, { guid: item.guid, link: item.link, title: item.title, date: itemDate(item) }), item]);

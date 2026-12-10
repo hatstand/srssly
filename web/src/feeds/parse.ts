@@ -151,3 +151,26 @@ export function parseFeed(text: string, url?: string): ParsedFeed {
   walk(root);
   return feed;
 }
+
+const FEED_TYPES = new Set([
+  "application/rss+xml",
+  "application/atom+xml",
+  "application/rdf+xml",
+  "application/feed+json",
+  "application/json",
+  "text/xml",
+  "application/xml",
+]);
+
+/** Feeds a web page advertises with `<link rel="alternate" type="…">`, resolved. */
+export function discoverFeeds(html: string, baseURL: string): string[] {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const found: string[] = [];
+  for (const link of Array.from(doc.querySelectorAll("link[rel][href][type]"))) {
+    const rel = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+    if (!rel.includes("alternate") || !FEED_TYPES.has((link.getAttribute("type") ?? "").toLowerCase())) continue;
+    const url = resolveURL(link.getAttribute("href"), baseURL);
+    if (url && !found.includes(url)) found.push(url);
+  }
+  return found;
+}

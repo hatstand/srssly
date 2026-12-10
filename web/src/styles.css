@@ -251,3 +251,22 @@ button:disabled {
   font-style: italic;
   margin-top: 0.4rem;
 }
+.add-feed {
+  display: flex;
+  gap: 0.4rem;
+  padding: 1rem 0.9rem 0.4rem;
+}
+.add-feed input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.add-feed button {
+  color: var(--accent);
+  font-weight: 600;
+}
