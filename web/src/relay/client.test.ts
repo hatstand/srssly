@@ -81,4 +81,16 @@ describe("RelayClient", () => {
     await expect(refused).rejects.toBeInstanceOf(RelayError);
     await expect(refused).rejects.toMatchObject({ code: "unauthorized" });
   });
+
+  it("leaves a site's 401 from the feed proxy alone", async () => {
+    const log: Signed[] = [];
+    const site = new Response('{"error":"clock_skew","server_time":1}', {
+      status: 401,
+      headers: { "Srssly-Upstream-Status": "401" },
+    });
+    const { transport } = relay([site]);
+    const response = await new RelayClient(origin, fakeSigner(log), transport, nowMs).request("/v1/fetch?url=x");
+    expect(response.status).toBe(401);
+    expect(log).toHaveLength(1);
+  });
 });

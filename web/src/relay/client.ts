@@ -69,7 +69,10 @@ export class RelayClient {
    *  refused with `clock_skew` is signed again, once, with the relay's time. */
   async request(pathAndQuery: string, options: RelayRequest = {}): Promise<Response> {
     const response = await this.attempt(pathAndQuery, options);
-    if (response.status !== 401 || options.signed === false) return response;
+    // A site's own 401 through the feed proxy carries Srssly-Upstream-Status.
+    if (response.status !== 401 || options.signed === false || response.headers.has("Srssly-Upstream-Status")) {
+      return response;
+    }
     const error = await RelayError.from(response.clone());
     if (error.code !== "clock_skew" || error.serverTimeS === undefined) return response;
     this.clockOffsetS = error.serverTimeS - Math.floor(this.nowMs() / 1000);
