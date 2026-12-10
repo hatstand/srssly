@@ -31,11 +31,14 @@ jobs:
           # keeps the root sealed to its Secure Enclave key, so it never needs
           # export-root-secret. Allowing show-recovery-key is a deliberate
           # change for the recovery key screen.
-          features=$(cargo tree --locked -p srssly-keys-ffi -e features -i srssly-keys)
-          if grep -E 'srssly-keys feature "(cli|soft-passkey|show-recovery-key|export-root-secret)"' <<<"$features"; then
-            echo "srssly-keys-ffi enables a test-only srssly-keys feature" >&2
-            exit 1
-          fi
+          # The web client's WebAssembly bindings are held to the same rule.
+          for crate in srssly-keys-ffi srssly-keys-wasm; do
+            features=$(cargo tree --locked -p $crate -e features -i srssly-keys)
+            if grep -E 'srssly-keys feature "(cli|soft-passkey|show-recovery-key|export-root-secret)"' <<<"$features"; then
+              echo "$crate enables a test-only srssly-keys feature" >&2
+              exit 1
+            fi
+          done
           cargo build --locked --release -p srssly-keys-ffi --lib
           ../scripts/check-app-lib.sh target/release/libsrssly_keys_ffi.a
           # The symbol check must catch the code it looks for.
@@ -44,6 +47,10 @@ jobs:
             echo "check-app-lib.sh missed SoftPasskey in a cli build" >&2
             exit 1
           fi
+      - name: Build the web client's WebAssembly bindings
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo clippy --locked -p srssly-keys-wasm --target wasm32-unknown-unknown -- -D warnings
       - name: Generate the Swift bindings
         run: |
           cargo build --locked -p srssly-keys-ffi --lib
