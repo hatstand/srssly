@@ -57,32 +57,37 @@ final class LaunchTests: XCTestCase {
         app.debugDescription.split(separator: "\n").joined(separator: " ⏎ ")
     }
 
-    /// Waits until `element` is on screen and has stopped moving, then taps
-    /// its centre; false if it never settles within `timeout`. It never asks
-    /// XCUITest whether the element is hittable: while an element is still
-    /// animating in, that check (and `tap()`, which makes it) can fail the
-    /// test outright with "Activation point invalid" (seen on CI with the
-    /// Star swipe action and with article rows). Instead it waits for a
-    /// frame that sits in the window and is the same on two polls in a row.
+    /// Taps `element` by its centre once it's on screen, ideally once it has
+    /// stopped moving; false if it never shows up on screen within
+    /// `timeout`. It never asks XCUITest whether the element is hittable:
+    /// while an element is still animating in, that check (and `tap()`,
+    /// which makes it) can fail the test outright with "Activation point
+    /// invalid" (seen on CI with the Star swipe action and with article
+    /// rows). Each look is one snapshot, as on a slow CI simulator every
+    /// query can take a second or more. An element that is on screen but
+    /// still moving when time runs out gets tapped anyway: CI once timed
+    /// out on a Hide Read item that the hierarchy showed sitting still.
     @MainActor
     @discardableResult
     private func tapWhenSettled(
         _ app: XCUIApplication, _ element: XCUIElement, timeout: TimeInterval = 5
     ) -> Bool {
-        let window = app.windows.firstMatch
-        var last = CGRect.null
-        let settled = NSPredicate { _, _ in
-            guard element.exists, window.exists else {
-                last = .null
-                return false
-            }
-            let frame = element.frame
-            defer { last = frame }
-            return !frame.isEmpty && frame == last
-                && window.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        let screen = app.frame
+        func onScreen() -> CGRect? {
+            guard let frame = try? element.snapshot().frame, !frame.isEmpty,
+                screen.contains(CGPoint(x: frame.midX, y: frame.midY))
+            else { return nil }
+            return frame
         }
-        let ready = XCTNSPredicateExpectation(predicate: settled, object: nil)
-        guard XCTWaiter().wait(for: [ready], timeout: timeout) == .completed else { return false }
+        let deadline = Date().addingTimeInterval(timeout)
+        var last: CGRect?
+        var frame = onScreen()
+        while Date() < deadline, frame == nil || frame != last {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            last = frame
+            frame = onScreen()
+        }
+        guard frame != nil else { return false }
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         return true
     }
