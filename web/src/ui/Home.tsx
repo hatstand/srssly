@@ -4,6 +4,7 @@ import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
 import { Reader } from "./Reader";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
+import { useShortcuts } from "./shortcuts";
 
 interface Props {
   library: Library | undefined;
@@ -36,6 +37,31 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
     setKept((keys) => new Set(keys).add(key));
     void library?.setState([key], { isRead: true });
   };
+  const articles = library ? articlesFor(library, source, kept) : [];
+  const sources: Source[] = [
+    { kind: "unread" },
+    { kind: "starred" },
+    ...[...folders.values()].flat().map((sub): Source => ({ kind: "feed", id: sub.id })),
+  ];
+  // Google Reader's keys: j/k for the next and previous article, Shift for the next and
+  // previous subscription, g then a letter to go to a list.
+  const step = (delta: number) => {
+    const index = articles.findIndex((a) => a.key === selected);
+    const next = index === -1 ? (delta > 0 ? articles[0] : undefined) : articles[index + delta];
+    if (next) open(next.key);
+  };
+  const stepSource = (delta: number) => {
+    const next = sources[sources.findIndex((s) => sameSource(s, source)) + delta];
+    if (next) choose(next);
+  };
+  useShortcuts({
+    j: () => step(1),
+    k: () => step(-1),
+    J: () => stepSource(1),
+    K: () => stepSource(-1),
+    "g u": () => choose({ kind: "unread" }),
+    "g s": () => choose({ kind: "starred" }),
+  });
   const item = (target: Source, label: string, count?: number, error?: string) => (
     <li key={target.kind === "feed" ? target.id : target.kind}>
       <button
@@ -118,7 +144,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
         <ArticleList
           library={library}
           title={sourceTitle(library, source)}
-          articles={articlesFor(library, source, kept)}
+          articles={articles}
           selected={selected}
           onSelect={open}
           onUnsubscribe={

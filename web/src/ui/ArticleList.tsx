@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Library } from "../store/library";
 import type { Article } from "../store/model";
 
@@ -40,8 +40,15 @@ export function ArticleList({ library, title, articles, selected, onSelect, onUn
   const [limit, setLimit] = useState(PAGE);
   const [confirming, setConfirming] = useState(false);
   const feeds = new Map(library.subscriptions.map((s) => [s.id, s.title || s.feedURL]));
+  const pane = useRef<HTMLElement>(null);
+  // Keep the selected row on screen as j and k move through the list.
+  // A block body: newer browsers return a promise from scrollIntoView, and React would
+  // call whatever an effect returns as its cleanup.
+  useEffect(() => {
+    pane.current?.querySelector(".row.selected")?.scrollIntoView?.({ block: "nearest" });
+  }, [selected]);
   return (
-    <section className="list" aria-label="Articles">
+    <section className="list" aria-label="Articles" ref={pane}>
       <header className="pane-header">
         <h2>{title}</h2>
         <button
