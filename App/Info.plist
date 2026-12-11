@@ -4,8 +4,6 @@
 <dict>
 	<key>UIBackgroundModes</key>
 	<array>
-		<!-- CloudKit sends silent pushes when another device changes synced data. -->
-		<string>remote-notification</string>
 		<!-- BGAppRefreshTask: fetch feeds a few times a day. -->
 		<string>fetch</string>
 		<!-- BGProcessingTask: cache pages and images while charging. -->

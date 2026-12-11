@@ -22,6 +22,8 @@ final class RelayAccount {
     private(set) var sync: RelaySync?
     /// The start of the account ID, to tell accounts apart.
     private(set) var accountLabel: String?
+    /// How the latest sync went; nil until the first one starts.
+    private(set) var syncStatus: RelaySyncStatus?
 
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let store: any RelayCredentialStore
@@ -60,6 +62,24 @@ final class RelayAccount {
         }
     }
 
+    /// Joins an existing account with one of its passkeys, then fetches
+    /// everything and merges it with what's here.
+    func signIn(controller: AuthorizationController) async {
+        status = .working
+        do {
+            let passkey = try await Passkeys.signIn(with: controller)
+            let keysJSON = try await RelayClient(signer: nil).keysForPasskey(credentialID: passkey.credentialID)
+            let session = try unlockWithPasskey(
+                keysJson: keysJSON, credentialId: passkey.credentialID, prfOutput: passkey.prfOutput)
+            try remember(session, keysJSON: keysJSON)
+            begin(session)
+        } catch let error as RelayError where error.code == "not_found" {
+            status = .failed("No sync account uses that passkey.")
+        } catch {
+            fail(error)
+        }
+    }
+
     /// Keeps the root sealed to a new key in this device's Secure Enclave.
     func remember(_ session: Session, keysJSON: String) throws {
         let deviceKey = try DeviceKey.generate()
@@ -78,6 +98,9 @@ final class RelayAccount {
         accountLabel = String(session.accountId().map { String(format: "%02x", $0) }.joined().prefix(8))
         status = .signedIn
         Task {
+            await sync.observeStatus { [weak self] status in
+                Task { @MainActor in self?.syncStatus = status }
+            }
             if let keyring { try? await sync.useKeyring(keyring) }
             await sync.start()
         }

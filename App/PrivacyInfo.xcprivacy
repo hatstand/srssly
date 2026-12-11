@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Privacy manifest. Srssly has no analytics, ads or accounts of its own:
-     synced data lives in the user's own private iCloud database, which we
-     can't read, so nothing counts as "collected". Keep this in step with the
+<!-- Privacy manifest. Srssly has no analytics or ads. Synced data is
+     end-to-end encrypted on the device before it reaches the sync server,
+     which can't read it, so nothing counts as "collected". Keep this in step with the
      App Store privacy label ("Data Not Collected"). -->
 <plist version="1.0">
 <dict>

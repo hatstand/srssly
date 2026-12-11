@@ -10,7 +10,6 @@ struct SubscriptionsView: View {
     private var subscriptions: [Subscription]
     @Query private var fetchStates: [FeedFetchState]
     @Environment(\.modelContext) private var context
-    @Environment(\.cloudSync) private var cloudSync
     @Environment(\.relayAccount) private var relayAccount
 
     var body: some View {
@@ -65,8 +64,7 @@ struct SubscriptionsView: View {
         context.delete(sub)
         try? context.save()
         try? SubscriptionCleanup.removeOrphans(in: context)
-        // Deletes the CloudKit record so other devices drop it too.
-        if let cloudSync { Task { try? await cloudSync.deleteSubscription(id: id) } }
+        // Deletes the synced record so other devices drop it too.
         if let sync = relayAccount?.sync { Task { try? await sync.deleteSubscription(id: id) } }
     }
 }

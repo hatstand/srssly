@@ -28,7 +28,7 @@ public enum FeedURL {
     ///
     /// Deterministic, so two devices that subscribe to the same feed (e.g. by
     /// importing the same OPML before they have synced) create the same
-    /// CloudKit record, which then merges instead of duplicating. The ID is
+    /// sync record, which then merges instead of duplicating. The ID is
     /// kept if the feed later moves.
     public static func subscriptionID(for url: URL) -> UUID {
         uuidV5(namespace: namespace, name: canonicalKey(for: url))
