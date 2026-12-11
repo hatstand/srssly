@@ -39,7 +39,8 @@ button {
 }
 .app {
   display: grid;
-  grid-template-columns: 15rem 22rem 1fr;
+  /* Side panes grow with wide windows so titles don't wrap; the reader takes the rest. */
+  grid-template-columns: clamp(13rem, 13vw, 17rem) clamp(22rem, 27vw, 34rem) minmax(0, 1fr);
   height: 100dvh;
 }
 .app > * {
@@ -202,9 +203,9 @@ button:disabled {
   margin: 1rem auto;
 }
 .reader article {
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 4rem;
+  /* Keep a readable line length, but start beside the list rather than centred in a wide pane. */
+  max-width: 46rem;
+  padding: 1.5rem clamp(1.25rem, 3vw, 3.5rem) 4rem;
 }
 .reader h1 {
   font-size: 1.6rem;
