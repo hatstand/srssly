@@ -14,16 +14,19 @@ const article = (key: string, subscriptionID: string, dateMs: number): Article =
 let container: HTMLDivElement;
 afterEach(() => container.remove());
 
-function mount() {
+type Edit = [string[], object];
+
+function mount(edits: Edit[] = [], onSyncNow = () => {}) {
   const library = Object.assign(new Library({} as DB), {
     loaded: true,
     subscriptions: [sub("a"), sub("b")],
     articles: [article("a:1", "a", 3), article("a:2", "a", 2), article("b:1", "b", 1)],
-    setState: async () => {},
+    states: new Map([["a:2", { key: "a:2", isRead: false, isStarred: true, modifiedAtMs: 0 }]]),
+    setState: async (keys: string[], edit: object) => void edits.push([keys, edit]),
   });
   container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  act(() => root.render(<Home library={library} onSyncNow={() => {}} onSignOut={() => {}} onAdd={async () => ""} onRemove={async () => {}} />));
+  act(() => root.render(<Home library={library} onSyncNow={onSyncNow} onSignOut={() => {}} onAdd={async () => ""} onRemove={async () => {}} />));
 }
 const press = (key: string) => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key })));
 const selectedRow = () => container.querySelector(".row.selected .title")?.textContent;
@@ -57,5 +60,29 @@ describe("Home shortcuts", () => {
     press("g");
     press("u");
     expect(selectedSource()).toBe("All unread");
+  });
+
+  it("stars, toggles read, marks all read, syncs and focuses the add field", () => {
+    const edits: Edit[] = [];
+    let synced = 0;
+    mount(edits, () => synced++);
+    press("s");
+    expect(edits).toEqual([]);
+    press("j");
+    press("j");
+    edits.length = 0;
+    press("s");
+    press("m");
+    press("A");
+    expect(edits).toEqual([
+      [["a:2"], { isStarred: false }],
+      // The stub doesn't apply edits, so a:2 still reads as unread.
+      [["a:2"], { isRead: true }],
+      [["a:1", "a:2", "b:1"], { isRead: true }],
+    ]);
+    press("r");
+    expect(synced).toBe(1);
+    press("a");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Feed or site URL");
   });
 });

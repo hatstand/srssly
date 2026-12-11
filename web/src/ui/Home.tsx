@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
@@ -24,6 +24,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
   const [source, setSource] = useState<Source>({ kind: "unread" });
   const [selected, setSelected] = useState<string>();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const addField = useRef<HTMLInputElement>(null);
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
@@ -54,7 +55,14 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
     const next = sources[sources.findIndex((s) => sameSource(s, source)) + delta];
     if (next) choose(next);
   };
+  const current = selected === undefined ? undefined : library?.articles.find((a) => a.key === selected);
   useShortcuts({
+    s: () => current && void library?.setState([current.key], { isStarred: !library.isStarred(current.key) }),
+    m: () => current && void library?.setState([current.key], { isRead: !library.isRead(current.key) }),
+    v: () => current?.link && void window.open(current.link, "_blank", "noopener,noreferrer"),
+    A: () => library && void library.setState(articles.filter((a) => !library.isRead(a.key)).map((a) => a.key), { isRead: true }),
+    r: onSyncNow,
+    a: () => addField.current?.focus(),
     j: () => step(1),
     k: () => step(-1),
     J: () => stepSource(1),
@@ -119,6 +127,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
         ))}
         <form className="add-feed" onSubmit={(event) => void add(event)}>
           <input
+            ref={addField}
             // Not type="url": that refuses "xkcd.com", which addSubscription takes.
             type="text"
             inputMode="url"
