@@ -1,9 +1,11 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
 import { Reader } from "./Reader";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
+import { ShortcutHelp } from "./ShortcutHelp";
+import { useShortcuts } from "./shortcuts";
 
 interface Props {
   library: Library | undefined;
@@ -23,6 +25,8 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
   const [source, setSource] = useState<Source>({ kind: "unread" });
   const [selected, setSelected] = useState<string>();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const addField = useRef<HTMLInputElement>(null);
+  const [help, setHelp] = useState(false);
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
@@ -36,6 +40,40 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
     setKept((keys) => new Set(keys).add(key));
     void library?.setState([key], { isRead: true });
   };
+  const articles = library ? articlesFor(library, source, kept) : [];
+  const sources: Source[] = [
+    { kind: "unread" },
+    { kind: "starred" },
+    ...[...folders.values()].flat().map((sub): Source => ({ kind: "feed", id: sub.id })),
+  ];
+  // Google Reader's keys: j/k for the next and previous article, Shift for the next and
+  // previous subscription, g then a letter to go to a list.
+  const step = (delta: number) => {
+    const index = articles.findIndex((a) => a.key === selected);
+    const next = index === -1 ? (delta > 0 ? articles[0] : undefined) : articles[index + delta];
+    if (next) open(next.key);
+  };
+  const stepSource = (delta: number) => {
+    const next = sources[sources.findIndex((s) => sameSource(s, source)) + delta];
+    if (next) choose(next);
+  };
+  const current = selected === undefined ? undefined : library?.articles.find((a) => a.key === selected);
+  // The help dialog is modal: keys behind it do nothing.
+  useShortcuts(help ? {} : {
+    s: () => current && void library?.setState([current.key], { isStarred: !library.isStarred(current.key) }),
+    m: () => current && void library?.setState([current.key], { isRead: !library.isRead(current.key) }),
+    v: () => current?.link && void window.open(current.link, "_blank", "noopener,noreferrer"),
+    A: () => library && void library.setState(articles.filter((a) => !library.isRead(a.key)).map((a) => a.key), { isRead: true }),
+    r: onSyncNow,
+    a: () => addField.current?.focus(),
+    "?": () => setHelp(true),
+    j: () => step(1),
+    k: () => step(-1),
+    J: () => stepSource(1),
+    K: () => stepSource(-1),
+    "g u": () => choose({ kind: "unread" }),
+    "g s": () => choose({ kind: "starred" }),
+  });
   const item = (target: Source, label: string, count?: number, error?: string) => (
     <li key={target.kind === "feed" ? target.id : target.kind}>
       <button
@@ -93,6 +131,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
         ))}
         <form className="add-feed" onSubmit={(event) => void add(event)}>
           <input
+            ref={addField}
             // Not type="url": that refuses "xkcd.com", which addSubscription takes.
             type="text"
             inputMode="url"
@@ -110,15 +149,19 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
           </button>
         </form>
         {addError && <p className="error">{addError}</p>}
+        <button type="button" className="link" onClick={() => setHelp(true)}>
+          Keyboard shortcuts (?)
+        </button>
         <button type="button" className="link" onClick={onSignOut}>
           Sign out
         </button>
       </nav>
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {library && (
         <ArticleList
           library={library}
           title={sourceTitle(library, source)}
-          articles={articlesFor(library, source, kept)}
+          articles={articles}
           selected={selected}
           onSelect={open}
           onUnsubscribe={

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { renderArticle } from "../reader/render";
 import type { Library } from "../store/library";
 import { formatDate } from "./ArticleList";
@@ -12,14 +12,19 @@ export function Reader({ library, articleKey }: Props) {
   const article = library.articles.find((a) => a.key === articleKey);
   const sub = library.subscriptions.find((s) => s.id === article?.subscriptionID);
   const html = useMemo(() => (article ? renderArticle(article, sub?.siteURL) : ""), [article, sub?.siteURL]);
+  const pane = useRef<HTMLElement>(null);
+  // A new article starts at its top, not where the last one was scrolled to.
+  useEffect(() => {
+    pane.current?.scrollTo?.(0, 0);
+  }, [articleKey]);
   if (article === undefined) {
-    return <section className="reader" aria-label="Article" />;
+    return <section className="reader" aria-label="Article" ref={pane} />;
   }
   const starred = library.isStarred(article.key);
   const read = library.isRead(article.key);
   const byline = [sub?.title, article.author, formatDate(article.dateMs)].filter(Boolean).join(" · ");
   return (
-    <section className="reader" aria-label="Article">
+    <section className="reader" aria-label="Article" ref={pane}>
       <article>
         <h1>
           {article.link ? (
