@@ -5,7 +5,7 @@ type Tx = ReturnType<typeof transaction>;
 const transaction = (db: DB) => db.transaction(["subscriptions", "states", "relay"], "readwrite");
 
 /** The content without modifiedAtMs, which merges move on their own. */
-const fields = (record: RecordContent): string => new TextDecoder().decode(encodeRecord({ ...record, modifiedAtMs: 0 }));
+export const fields = (record: RecordContent): string => new TextDecoder().decode(encodeRecord({ ...record, modifiedAtMs: 0 }));
 
 /** The local copy of a record, as record content. */
 async function local(tx: Tx, record: RecordContent): Promise<RecordContent | undefined> {

@@ -3,7 +3,7 @@ import { fromBase64Url } from "../relay/base64";
 import { RelayError, type RelayClient } from "../relay/client";
 import type { DB, SyncMeta } from "../store/db";
 import { applyRemote } from "./apply";
-import { decodeRecord } from "./record";
+import { decodeRecord, recordName } from "./record";
 
 /** One record as /v1/changes serves it; an empty body is a tombstone. */
 export interface Change {
@@ -42,7 +42,12 @@ export async function pull(db: DB, relay: RelayClient, session: Session): Promis
     }
     await apply(db, session, meta, page.changes, meta.cursor === undefined);
     meta.cursor = page.cursor;
-    await db.put("meta", meta, "sync");
+    // Unsubscribing can add deletions while this runs: keep them.
+    const tx = db.transaction("meta", "readwrite");
+    const deletions = (await tx.store.get("sync"))?.deletions;
+    if (deletions) meta.deletions = deletions;
+    await tx.store.put(meta, "sync");
+    await tx.done;
     if (!page.more) return;
   }
 }
@@ -85,7 +90,9 @@ async function apply(db: DB, session: Session, meta: SyncMeta, page: Change[], r
         console.error("Skipping a record this app can't read", error);
         continue;
       }
-      if (content !== undefined) await applyRemote(db, { id: change.id, version: change.version, content }, restarted);
+      // Deleted here; the tombstone is on its way.
+      if (content === undefined || meta.deletions?.includes(recordName(content))) continue;
+      await applyRemote(db, { id: change.id, version: change.version, content }, restarted);
     }
   } finally {
     keys?.free();

@@ -22,6 +22,8 @@ export interface SyncMeta {
   keyring?: string;
   /** Changes that couldn't be opened yet, retried when the keyring changes. */
   setAside: { id: string; version: number; body: string }[];
+  /** Names of records deleted here whose tombstones the relay hasn't taken yet. */
+  deletions?: string[];
 }
 
 export interface SrsslyDB extends DBSchema {

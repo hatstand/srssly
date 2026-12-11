@@ -89,4 +89,12 @@ describe("pull", () => {
     expect((await db.get("meta", "sync"))?.setAside).toEqual([]);
     expect(text(fromBase64Url(b64("é")))).toBe("é");
   });
+
+  it("leaves alone a record deleted here whose tombstone hasn't gone yet", async () => {
+    const db = await fresh();
+    await db.put("meta", { keyring: b64("k1"), setAside: [], deletions: ["a"] }, "sync");
+    await pull(db, relay([[change("a", 2, `k1|${sub("a", "A")}`)]]).client, session);
+    expect(await db.count("subscriptions")).toBe(0);
+    expect((await db.get("meta", "sync"))?.deletions).toEqual(["a"]);
+  });
 });
