@@ -4,6 +4,7 @@ import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
 import { Reader } from "./Reader";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
+import { ShortcutHelp } from "./ShortcutHelp";
 import { useShortcuts } from "./shortcuts";
 
 interface Props {
@@ -25,6 +26,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
   const [selected, setSelected] = useState<string>();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const addField = useRef<HTMLInputElement>(null);
+  const [help, setHelp] = useState(false);
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
@@ -56,13 +58,15 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
     if (next) choose(next);
   };
   const current = selected === undefined ? undefined : library?.articles.find((a) => a.key === selected);
-  useShortcuts({
+  // The help dialog is modal: keys behind it do nothing.
+  useShortcuts(help ? {} : {
     s: () => current && void library?.setState([current.key], { isStarred: !library.isStarred(current.key) }),
     m: () => current && void library?.setState([current.key], { isRead: !library.isRead(current.key) }),
     v: () => current?.link && void window.open(current.link, "_blank", "noopener,noreferrer"),
     A: () => library && void library.setState(articles.filter((a) => !library.isRead(a.key)).map((a) => a.key), { isRead: true }),
     r: onSyncNow,
     a: () => addField.current?.focus(),
+    "?": () => setHelp(true),
     j: () => step(1),
     k: () => step(-1),
     J: () => stepSource(1),
@@ -145,10 +149,14 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
           </button>
         </form>
         {addError && <p className="error">{addError}</p>}
+        <button type="button" className="link" onClick={() => setHelp(true)}>
+          Keyboard shortcuts (?)
+        </button>
         <button type="button" className="link" onClick={onSignOut}>
           Sign out
         </button>
       </nav>
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {library && (
         <ArticleList
           library={library}

@@ -5,6 +5,7 @@ import type { DB } from "../store/db";
 import { Library } from "../store/library";
 import type { Article, Subscription } from "../store/model";
 import { Home } from "./Home";
+import { SHORTCUTS } from "./ShortcutHelp";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -84,5 +85,17 @@ describe("Home shortcuts", () => {
     expect(synced).toBe(1);
     press("a");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Feed or site URL");
+  });
+
+  it("lists every shortcut it binds when ? is pressed", () => {
+    mount();
+    press("?");
+    const help = container.querySelector("dialog.shortcut-help");
+    expect(help?.textContent).toContain("Next / previous article");
+    expect(help?.querySelectorAll("dt")).toHaveLength(SHORTCUTS.length);
+    press("j");
+    expect(selectedRow()).toBeUndefined();
+    act(() => help?.querySelector("button")?.click());
+    expect(container.querySelector("dialog.shortcut-help")).toBeNull();
   });
 });
