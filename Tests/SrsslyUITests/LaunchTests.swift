@@ -57,76 +57,79 @@ final class LaunchTests: XCTestCase {
         app.debugDescription.split(separator: "\n").joined(separator: " ⏎ ")
     }
 
+    /// Waits until `element` is on screen and has stopped moving, then taps
+    /// its centre; false if it never settles within `timeout`. It never asks
+    /// XCUITest whether the element is hittable: while an element is still
+    /// animating in, that check (and `tap()`, which makes it) can fail the
+    /// test outright with "Activation point invalid" (seen on CI with the
+    /// Star swipe action and with article rows). Instead it waits for a
+    /// frame that sits in the window and is the same on two polls in a row.
+    @MainActor
+    @discardableResult
+    private func tapWhenSettled(
+        _ app: XCUIApplication, _ element: XCUIElement, timeout: TimeInterval = 5
+    ) -> Bool {
+        let window = app.windows.firstMatch
+        var last = CGRect.null
+        let settled = NSPredicate { _, _ in
+            guard element.exists, window.exists else {
+                last = .null
+                return false
+            }
+            let frame = element.frame
+            defer { last = frame }
+            return !frame.isEmpty && frame == last
+                && window.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        let ready = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        guard XCTWaiter().wait(for: [ready], timeout: timeout) == .completed else { return false }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        return true
+    }
+
     /// Taps the button named `name` once it's on screen. Swipe action and
     /// menu buttons appear only after an animation, and on a slow CI
-    /// simulator an immediate tap can find nothing or be dropped. XCUITest
-    /// can also call a button on screen unhittable for a while (seen on CI
-    /// with a fully revealed Star swipe action), so after 3 s it taps the
-    /// button by its position instead.
+    /// simulator an immediate tap can find nothing or be dropped.
     @MainActor
     private func tapButton(_ app: XCUIApplication, _ name: String) {
         let button = app.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), "\(name) \(hierarchy(app))")
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
-        if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
-            button.tap()
-        } else {
-            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
+        XCTAssertTrue(tapWhenSettled(app, button), "\(name) never settled \(hierarchy(app))")
     }
 
     /// Opens the Filter menu and picks `item`. A tap on Filter while the
     /// list is still settling can be dropped, leaving the menu shut, so it
     /// tries the menu up to three times. Once the menu is open it never taps
     /// Filter again (the open menu covers it, and a second tap would shut
-    /// it); an item that is shown but still animating in gets tapped by its
-    /// position.
+    /// it).
     @MainActor
     private func pickFilter(_ app: XCUIApplication, _ item: String) {
         let choice = app.buttons[item].firstMatch
         let filter = app.buttons["Filter"].firstMatch
-        let hittable = NSPredicate(format: "exists == true AND hittable == true")
         let exists = NSPredicate(format: "exists == true")
         for _ in 0..<3 {
             if !choice.exists {
-                // Filter can stay unhittable for a while as the list settles
+                // Filter can keep moving for a while as the list settles
                 // (after a swipe action or coming back from the reader), so
                 // wait without failing and let the next try catch it.
-                let filterReady = XCTNSPredicateExpectation(predicate: hittable, object: filter)
-                guard XCTWaiter().wait(for: [filterReady], timeout: 10) == .completed else { continue }
-                filter.tap()
+                guard tapWhenSettled(app, filter, timeout: 10) else { continue }
                 let shown = XCTNSPredicateExpectation(predicate: exists, object: choice)
                 guard XCTWaiter().wait(for: [shown], timeout: 3) == .completed else { continue }
             }
-            let ready = XCTNSPredicateExpectation(predicate: hittable, object: choice)
-            if XCTWaiter().wait(for: [ready], timeout: 3) == .completed {
-                choice.tap()
-            } else {
-                choice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
+            guard tapWhenSettled(app, choice, timeout: 3) else { continue }
             return
         }
         XCTFail("Filter menu never showed \(item) \(hierarchy(app))")
     }
 
     /// Taps `row` until the reader opens, up to three times. A tap that
-    /// lands while the list is still settling after launch can be dropped.
-    /// Just after the Filter menu closes, XCUITest can call a row on screen
-    /// unhittable (seen on CI with the only Starred row), and `tap()` then
-    /// fails the test, so after 5 s it taps the row by its position instead.
+    /// lands while the list is still settling after launch (or just after
+    /// the Filter menu closes) can be dropped.
     @MainActor
     private func openReader(_ app: XCUIApplication, _ row: XCUIElement) -> XCUIElement {
         let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        let hittable = NSPredicate(format: "exists == true AND hittable == true")
         for _ in 0..<3 {
-            let ready = XCTNSPredicateExpectation(predicate: hittable, object: row)
-            if XCTWaiter().wait(for: [ready], timeout: 5) == .completed {
-                row.tap()
-            } else {
-                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
-            if pager.waitForExistence(timeout: 10) { return pager }
+            if tapWhenSettled(app, row), pager.waitForExistence(timeout: 10) { return pager }
         }
         XCTFail("The reader never opened \(hierarchy(app))")
         return pager
@@ -227,17 +230,22 @@ final class LaunchTests: XCTestCase {
         app.launchArguments = ["-SrsslySampleData"]
         app.launch()
 
+        // A tap just after launch can be dropped (seen on CI); try again.
         let list = app.buttons["Subscriptions"].firstMatch
+        let subscriptions = app.navigationBars["Subscriptions"]
         XCTAssertTrue(list.waitForExistence(timeout: 5))
-        list.tap()
-        XCTAssertTrue(app.navigationBars["Subscriptions"].waitForExistence(timeout: 5))
+        for _ in 0..<3 where !subscriptions.exists {
+            tapWhenSettled(app, list)
+            _ = subscriptions.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(subscriptions.exists, hierarchy(app))
 
         // A sample feed; its page is titled with the feed's name. A tap that
         // lands while the list is still sliding in can be dropped (seen on
         // CI with the row on screen), so it tries up to three times.
         let feedPage = app.navigationBars["xkcd"]
         for _ in 0..<3 where !feedPage.exists {
-            app.staticTexts["xkcd"].firstMatch.tap()
+            tapWhenSettled(app, app.staticTexts["xkcd"].firstMatch)
             _ = feedPage.waitForExistence(timeout: 5)
         }
         XCTAssertTrue(feedPage.exists, hierarchy(app))
@@ -262,7 +270,16 @@ final class LaunchTests: XCTestCase {
         let feedName = app.buttons["reader-feed-title"].firstMatch
         XCTAssertTrue(feedName.waitForExistence(timeout: 15), hierarchy(app))
         let title = feedName.label
-        feedName.tap()
+        // The reader's own bar is titled with the feed's name too, so wait
+        // for the reader to go (it stays in the hierarchy until the push
+        // animation ends) rather than for a bar with that title. A tap while
+        // the reader is still settling can be dropped (seen on CI); try again.
+        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
+        for _ in 0..<3 where pager.exists {
+            tapWhenSettled(app, feedName)
+            _ = pager.waitForNonExistence(timeout: 5)
+        }
+        XCTAssertFalse(pager.exists, hierarchy(app))
 
         let feedList = app.navigationBars[title]
         XCTAssertTrue(feedList.waitForExistence(timeout: 5), hierarchy(app))
@@ -270,9 +287,6 @@ final class LaunchTests: XCTestCase {
         // while on a slow CI simulator.
         XCTAssertTrue(
             app.descendants(matching: .any)["article-row"].firstMatch.waitForExistence(timeout: 15), hierarchy(app))
-        // The reader stays in the hierarchy until the push animation ends.
-        let pager = app.descendants(matching: .any)["reader-pager"].firstMatch
-        XCTAssertTrue(pager.waitForNonExistence(timeout: 5))
 
         let back = feedList.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5))
