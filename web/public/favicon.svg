@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app icon (design/AppIcon.svg and AppIcon-Dark.svg) in one file,
+       switching to the dark colours with the system appearance. The
+       attributes hold the light colours in case the style is refused. -->
+  <style>
+    .bg0 { stop-color: #ff9a3c } .bg1 { stop-color: #e2520c }
+    .body { fill: #fffaf2 } .iris { fill: #ffc93c } .lid { fill: #efe4d2 }
+    .ink { fill: #2b2118 } .line { stroke: #2b2118 }
+    .beak { fill: #2b2118 } .brow { stroke: #2b2118 }
+    @media (prefers-color-scheme: dark) {
+      .bg0 { stop-color: #26221f } .bg1 { stop-color: #0d0b0a }
+      .body { fill: #3a332d } .iris { fill: #ff9a3c } .lid { fill: #4a4139 }
+      .ink { fill: #0d0b0a } .line { stroke: #0d0b0a }
+      .beak { fill: #ff9a3c } .brow { stroke: #ff8a2a }
+    }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" class="bg0" stop-color="#ff9a3c"/><stop offset="1" class="bg1" stop-color="#e2520c"/>
+    </linearGradient>
+    <clipPath id="rounded"><rect width="1024" height="1024" rx="224"/></clipPath>
+    <clipPath id="right-eye"><circle cx="644" cy="500" r="118"/></clipPath>
+  </defs>
+  <g clip-path="url(#rounded)" fill="none" stroke-linecap="round">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <path class="body" fill="#fffaf2" d="M190 1100 C160 700 200 330 290 260 L280 140 L330 200 L340 120 L420 232 C480 220 544 220 604 232 L684 120 L694 200 L744 140 L734 260 C824 330 864 700 834 1100 Z"/>
+    <circle class="iris" fill="#ffc93c" cx="380" cy="500" r="118"/>
+    <circle class="ink" fill="#2b2118" cx="380" cy="500" r="54"/>
+    <circle fill="#fff" cx="360" cy="478" r="15"/>
+    <circle class="line" stroke="#2b2118" cx="380" cy="500" r="118" stroke-width="16"/>
+    <circle class="iris" fill="#ffc93c" cx="644" cy="500" r="118"/>
+    <circle class="ink" fill="#2b2118" cx="644" cy="540" r="48"/>
+    <circle fill="#fff" cx="628" cy="522" r="12"/>
+    <path class="lid" fill="#efe4d2" clip-path="url(#right-eye)" d="M494 350 L794 350 L794 498 L494 476 Z"/>
+    <path class="line" stroke="#2b2118" d="M530 477 L758 494" stroke-width="18"/>
+    <circle class="line" stroke="#2b2118" cx="644" cy="500" r="118" stroke-width="16"/>
+    <path class="beak" fill="#2b2118" d="M470 610 Q512 590 554 610 L526 700 Q512 718 498 700 Z"/>
+    <path class="brow" stroke="#2b2118" d="M230 445 A160 160 0 0 1 421 345" stroke-width="22"/>
+    <path class="brow" stroke="#2b2118" d="M178 426 A215 215 0 0 1 436 292" stroke-width="22"/>
+  </g>
+</svg>
