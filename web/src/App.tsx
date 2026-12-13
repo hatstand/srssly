@@ -3,6 +3,7 @@ import { Account } from "./auth/account";
 import type { Session } from "./keys";
 import type { RelayClient } from "./relay/client";
 import { addSubscription } from "./feeds/add";
+import { fetchBonusImages } from "./feeds/siteRules";
 import { removeSubscription } from "./sync/delete";
 import { Home } from "./ui/Home";
 import { useLibrary } from "./ui/useLibrary";
@@ -41,5 +42,15 @@ function SignedIn({ session, relay, onSignOut }: { session: Session; relay: Rela
     await library.reload();
     library.onEdit();
   };
-  return <Home library={library} onSyncNow={() => void sync?.syncNow()} onSignOut={onSignOut} onAdd={onAdd} onRemove={onRemove} />;
+  const onOpenArticle = (key: string) => void library?.loadBonusImages(key, (rule, link) => fetchBonusImages(relay, rule, link));
+  return (
+    <Home
+      library={library}
+      onSyncNow={() => void sync?.syncNow()}
+      onSignOut={onSignOut}
+      onAdd={onAdd}
+      onRemove={onRemove}
+      onOpenArticle={onOpenArticle}
+    />
+  );
 }

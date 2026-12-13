@@ -72,4 +72,16 @@ describe("refreshDue", () => {
     expect(await db.get("fetchState", sub.id)).toMatchObject({ lastError: "HTTP 500", etag: '"e1"' });
     expect((await db.get("subscriptions", sub.id))?.title).toBe("Mine");
   });
+
+  it("keeps bonus images from the page when the item is stored again", async () => {
+    const db = await openLibraryDB(`refresh-${++n}`);
+    await db.put("subscriptions", sub);
+    const { client } = relay(() => upstream(200, rss("<item><guid>1</guid><title>One</title></item>")));
+    await refreshDue(db, client, now);
+    const [first] = await db.getAll("articles");
+    const bonusImages = [{ url: "https://example.com/after.png" }];
+    await db.put("articles", { ...first!, bonusImages });
+    await refreshDue(db, client, now + REFRESH_INTERVAL_MS);
+    expect((await db.getAll("articles"))[0]?.bonusImages).toEqual(bonusImages);
+  });
 });

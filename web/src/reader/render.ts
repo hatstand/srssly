@@ -10,8 +10,9 @@ const FORBID_TAGS = ["style", "iframe", "frame", "frameset", "object", "embed", 
 
 /** The article's HTML made safe to show: DOMPurify removes scripts, handlers and styles;
  *  links open in a new tab; URLs resolve against the article and http images load over
- *  https (the page allows no others); images lazy-load without a referrer; and image
- *  enclosures the content leaves out are added at the end. */
+ *  https (the page allows no others); images lazy-load without a referrer; image
+ *  enclosures the content leaves out are added at the end; and bonus images go behind a
+ *  red button, like SMBC's own. */
 export function renderArticle(article: Article, siteURL?: string): string {
   const base = article.link ?? siteURL;
   const fragment = DOMPurify.sanitize(article.contentHTML ?? article.summaryHTML ?? "", {
@@ -61,6 +62,29 @@ export function renderArticle(article: Article, siteURL?: string): string {
     img.alt = "";
     prepare(img, src);
     fragment.append(img);
+  }
+  const bonus = (article.bonusImages ?? []).filter((image) => {
+    const src = https(image.url);
+    return src !== undefined && !shown.has(src);
+  });
+  if (bonus.length > 0) {
+    // <details> opens and closes without any script of ours.
+    const details = doc.createElement("details");
+    details.className = "srssly-bonus";
+    const summary = doc.createElement("summary");
+    summary.setAttribute("aria-label", "Bonus panel");
+    summary.title = "Bonus panel";
+    details.append(summary);
+    for (const image of bonus) {
+      const figure = doc.createElement("figure");
+      const img = doc.createElement("img");
+      img.alt = image.alt ?? "";
+      prepare(img, https(image.url)!);
+      figure.append(img);
+      if (hoverText && image.title) figure.append(caption(doc, image.title));
+      details.append(figure);
+    }
+    fragment.append(details);
   }
 
   const container = doc.createElement("div");
