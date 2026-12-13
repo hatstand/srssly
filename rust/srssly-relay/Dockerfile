@@ -17,6 +17,7 @@ COPY --from=web package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY --from=web index.html tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.test.json vite.config.ts ./
 COPY --from=web src src
+COPY --from=web public public
 COPY --from=keys /web/src/keys/pkg src/keys/pkg
 RUN npm run build
 
