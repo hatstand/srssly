@@ -1,3 +1,4 @@
+import { type PageImage, type SiteRule, siteRule } from "../feeds/siteRules";
 import type { DB } from "./db";
 import type { Article, ArticleState, FetchState, Subscription } from "./model";
 
@@ -19,6 +20,7 @@ export class Library {
   /** Called after a local edit, so sync can send it. */
   onEdit: () => void = () => {};
   private version = 0;
+  private readonly fetchingBonus = new Set<string>();
   private readonly listeners = new Set<() => void>();
 
   constructor(db: DB) {
@@ -78,6 +80,28 @@ export class Library {
     for (const state of changed) this.states.set(state.key, state);
     this.changed();
     this.onEdit();
+  }
+
+  /** Fetches the bonus images of an article on a site that has them (SMBC's red-button
+   *  panel) and keeps them, so the page is fetched once. A failure is retried next time. */
+  async loadBonusImages(key: string, fetchImages: (rule: SiteRule, link: string) => Promise<PageImage[]>): Promise<void> {
+    const article = this.articles.find((a) => a.key === key);
+    const rule = siteRule(article?.link);
+    if (!article?.link || !rule || article.bonusImages !== undefined || this.fetchingBonus.has(key)) return;
+    this.fetchingBonus.add(key);
+    try {
+      const bonusImages = await fetchImages(rule, article.link);
+      const tx = this.db.transaction("articles", "readwrite");
+      const stored = await tx.store.get(key);
+      if (stored) await tx.store.put({ ...stored, bonusImages });
+      await tx.done;
+      this.articles = this.articles.map((a) => (a.key === key ? { ...a, bonusImages } : a));
+      this.changed();
+    } catch {
+      // Offline, or the site is down: the comic still shows, without its bonus.
+    } finally {
+      this.fetchingBonus.delete(key);
+    }
   }
 
   setSync(status: SyncStatus): void {

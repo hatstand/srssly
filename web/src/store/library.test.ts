@@ -36,3 +36,37 @@ describe("Library.setState", () => {
     expect(articlesFor(library, { kind: "unread" }, new Set(["b"])).map((a) => a.key)).toEqual(["b"]);
   });
 });
+
+describe("Library.loadBonusImages", () => {
+  const smbc = { key: "a", subscriptionID: "s", title: "A", dateMs: 1, enclosures: [], firstSeenAtMs: 0, link: "https://www.smbc-comics.com/comic/a" };
+  const bonus = [{ url: "https://www.smbc-comics.com/comics/aafter.webp" }];
+
+  it("fetches an SMBC article's bonus once and keeps it", async () => {
+    const library = new Library(await openLibraryDB("library-bonus-1"));
+    await library.db.put("articles", smbc);
+    await library.reload();
+    const links: string[] = [];
+    const fetchImages = async (_rule: unknown, link: string) => {
+      links.push(link);
+      return bonus;
+    };
+    await Promise.all([library.loadBonusImages("a", fetchImages), library.loadBonusImages("a", fetchImages)]);
+    await library.loadBonusImages("a", fetchImages);
+    expect(links).toEqual(["https://www.smbc-comics.com/comic/a"]);
+    expect(library.articles[0]?.bonusImages).toEqual(bonus);
+    expect((await library.db.get("articles", "a"))?.bonusImages).toEqual(bonus);
+  });
+
+  it("skips other sites, and tries again after a failure", async () => {
+    const library = new Library(await openLibraryDB("library-bonus-2"));
+    await library.db.put("articles", smbc);
+    await library.db.put("articles", { ...smbc, key: "b", link: "https://xkcd.com/1/" });
+    await library.reload();
+    let calls = 0;
+    await library.loadBonusImages("b", async () => (calls++, bonus));
+    await library.loadBonusImages("a", async () => (calls++, Promise.reject(new Error("offline"))));
+    await library.loadBonusImages("a", async () => (calls++, []));
+    expect(calls).toBe(2);
+    expect((await library.db.get("articles", "a"))?.bonusImages).toEqual([]);
+  });
+});

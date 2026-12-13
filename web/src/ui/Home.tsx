@@ -14,11 +14,13 @@ interface Props {
   /** Subscribes to a feed or site URL; resolves to the subscription's ID. */
   onAdd: (url: string) => Promise<string>;
   onRemove: (id: string) => Promise<void>;
+  /** Called when an article opens in the reader. */
+  onOpenArticle?: (key: string) => void;
 }
 
 /** The signed-in app: subscriptions by folder, as the iOS app lists them, and the chosen
  *  source's articles. */
-export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) {
+export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArticle }: Props) {
   const [url, setURL] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string>();
@@ -39,6 +41,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove }: Props) 
     setSelected(key);
     setKept((keys) => new Set(keys).add(key));
     void library?.setState([key], { isRead: true });
+    onOpenArticle?.(key);
   };
   const articles = library ? articlesFor(library, source, kept) : [];
   const sources: Source[] = [
