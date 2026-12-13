@@ -44,4 +44,25 @@ describe("renderArticle", () => {
     const { contentHTML: _, ...summaryOnly } = article("");
     expect(renderArticle({ ...summaryOnly, summaryHTML: "<b>s</b>" })).toBe("<b>s</b>");
   });
+
+  it("puts bonus images the content leaves out behind a red button", () => {
+    const html = renderArticle(article('<img src="https://www.smbc-comics.com/comics/1.webp">', {
+      link: "https://www.smbc-comics.com/comic/mustache",
+      bonusImages: [
+        { url: "https://www.smbc-comics.com/comics/1.webp" },
+        { url: "http://www.smbc-comics.com/comics/1after.webp", alt: "Bonus", title: "More joke" },
+      ],
+    }));
+    expect(html).toContain(
+      '<details class="srssly-bonus"><summary aria-label="Bonus panel" title="Bonus panel"></summary><figure>' +
+        '<img alt="Bonus" src="https://www.smbc-comics.com/comics/1after.webp" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
+        '<p class="srssly-hover-text">More joke</p></figure></details>',
+    );
+    expect(html.match(/1\.webp/g)).toHaveLength(1);
+  });
+
+  it("adds no button when every bonus image is already shown", () => {
+    const html = renderArticle(article('<img src="https://a.test/1.png">', { bonusImages: [{ url: "https://a.test/1.png" }] }));
+    expect(html).not.toContain("srssly-bonus");
+  });
 });
