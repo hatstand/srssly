@@ -2092,6 +2092,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "srssly-content-wasm"
+version = "0.1.0"
+dependencies = [
+ "srssly-content",
+ "url",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "srssly-keys"
 version = "0.1.0"
 dependencies = [

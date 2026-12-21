@@ -1,0 +1,14 @@
+[package]
+name = "srssly-content-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "WebAssembly bindings for srssly-content, the per-feed logic the web client shares with iOS"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+srssly-content = { path = "../srssly-content" }
+url = "2.5.7"
+wasm-bindgen = "0.2"

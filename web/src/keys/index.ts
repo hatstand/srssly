@@ -1,4 +1,4 @@
-// The Rust key core (rust/srssly-keys-wasm), built by `npm run keys`.
+// The Rust key core (rust/srssly-keys-wasm), built by `npm run wasm`.
 // Load it once with loadKeys() before calling anything in it.
 import init, * as keys from "./pkg/srssly_keys_wasm.js";
 
