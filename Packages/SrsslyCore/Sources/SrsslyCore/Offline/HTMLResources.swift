@@ -80,13 +80,6 @@ public struct HTMLResources: Sendable, Equatable {
         return result
     }
 
-    /// Roughly how many visible characters the HTML has, ignoring
-    /// whitespace, scripts and styles. Tells a full post from a teaser.
-    public static func visibleTextLength(_ html: String) -> Int {
-        guard let doc = try? SwiftSoup.parseBodyFragment(html), let text = try? doc.text() else { return 0 }
-        return text.filter { !$0.isWhitespace }.count
-    }
-
     // MARK: - Helpers
 
     /// The best URL for an image: the largest `srcset` candidate, else the

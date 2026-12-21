@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import SrsslyKeys
 
 /// Picks how to keep a feed's articles offline when its subscription is set
 /// to `CacheMode.automatic`.
@@ -8,48 +9,39 @@ import Foundation
 /// whose items are just the image) or only a teaser that links out. A feed
 /// whose items mostly have real content is `.feedContent`; otherwise the
 /// article is extracted from the linked page (`.extractedArticle`). Whole
-/// pages (`.fullPage`) are only kept when a site rule or the subscription
+/// pages (`.fullPage`) are only kept when a site script or the subscription
 /// asks for them, e.g. comics whose page *is* the content.
+///
+/// The decision is the shared Rust code's (rust/srssly-content), the same as
+/// the web client's.
 public enum CacheModeDetector {
-    /// Visible characters above which an item counts as a full post.
-    public static let fullTextThreshold = 500
-
     /// The mode for a feed, from its latest items.
     public static func detect(_ items: [ParsedItem]) -> CacheMode {
-        let linked = items.filter { $0.link != nil }
-        // Nothing to fetch: the feed's content is all there is.
-        guard !linked.isEmpty else { return .feedContent }
-        let complete = linked.filter(hasContent).count
-        return complete * 2 >= linked.count ? .feedContent : .extractedArticle
+        let items = items.map {
+            FeedItemContent(
+                link: $0.link?.absoluteString, html: $0.contentHTML ?? $0.summaryHTML,
+                hasImageEnclosures: !$0.imageEnclosures.isEmpty
+            )
+        }
+        return CacheMode(rawValue: detectCacheMode(items: items)) ?? .feedContent
     }
 
     /// The mode to use for an item: the subscription's choice; when that is
-    /// automatic, a site rule's mode; else the mode detected from the feed.
+    /// automatic, a site script's mode; else the mode detected from the feed.
     ///
     /// Detection used to say `.fullPage` for summary-only feeds; that is
     /// read as `.extractedArticle` until the feed is next refreshed.
     public static func effectiveMode(_ chosen: CacheMode, siteRule: CacheMode? = nil, detected: CacheMode) -> CacheMode {
-        if chosen != .automatic { return chosen }
-        if let siteRule { return siteRule }
-        return detected == .fullPage ? .extractedArticle : detected
+        let mode = effectiveCacheMode(chosen: chosen.rawValue, site: siteRule?.rawValue, detected: detected.rawValue)
+        return CacheMode(rawValue: mode) ?? chosen
     }
 
     /// Whether an item's own HTML is worth reading on its own: long enough
     /// to be the post, or carrying an image (a comic) that isn't just a
-    /// thumbnail of what's on the page.
+    /// thumbnail of what's on the page. An item without a link has nothing
+    /// else to read, so it counts.
     public static func hasContent(_ item: ParsedItem) -> Bool {
-        let html = item.contentHTML ?? item.summaryHTML ?? ""
-        let images = HTMLResources.scan(html, baseURL: item.link).images
-        if images.contains(where: { !isThumbnail($0.url) }) { return true }
-        if !item.imageEnclosures.isEmpty { return true }
-        return HTMLResources.visibleTextLength(html) >= fullTextThreshold
-    }
-
-    /// Whether an image's URL says it's a thumbnail, e.g. The Oatmeal's
-    /// `/thumbnails/…` teaser for a comic that is only on the page.
-    public static func isThumbnail(_ url: URL) -> Bool {
-        url.path.lowercased().split(whereSeparator: { "/_-.".contains($0) })
-            .contains { ["thumb", "thumbs", "thumbnail", "thumbnails"].contains(String($0)) }
+        detect([item]) == .feedContent
     }
 }
 
