@@ -1,4 +1,4 @@
-import { type PageImage, type SiteRule, siteRule } from "../feeds/siteRules";
+import { type PageExtras, type SiteInfo, siteFor } from "../sites";
 import type { DB } from "./db";
 import type { Article, ArticleState, FetchState, Subscription } from "./model";
 
@@ -82,20 +82,27 @@ export class Library {
     this.onEdit();
   }
 
-  /** Fetches the bonus images of an article on a site that has them (SMBC's red-button
-   *  panel) and keeps them, so the page is fetched once. A failure is retried next time. */
-  async loadBonusImages(key: string, fetchImages: (rule: SiteRule, link: string) => Promise<PageImage[]>): Promise<void> {
+  /** The site script for an article, if its site has one. */
+  siteFor(article: Article): SiteInfo | undefined {
+    return siteFor(article.link, this.subscriptions.find((s) => s.id === article.subscriptionID)?.feedURL);
+  }
+
+  /** Runs the page hook of an article's site script, if it has one (SMBC's red-button
+   *  panel), and keeps what it adds, so the page is fetched once. A failure is retried
+   *  next time. */
+  async loadBonusImages(key: string, fetchExtras: (site: SiteInfo, link: string) => Promise<PageExtras>): Promise<void> {
     const article = this.articles.find((a) => a.key === key);
-    const rule = siteRule(article?.link);
-    if (!article?.link || !rule || article.bonusImages !== undefined || this.fetchingBonus.has(key)) return;
+    const site = article && this.siteFor(article);
+    if (!article?.link || !site?.readsPage || article.bonusImages !== undefined || this.fetchingBonus.has(key)) return;
     this.fetchingBonus.add(key);
     try {
-      const bonusImages = await fetchImages(rule, article.link);
+      const extras = await fetchExtras(site, article.link);
+      const update = { bonusImages: extras.images, ...(extras.hidden ? {} : { bonusVisible: true as const }) };
       const tx = this.db.transaction("articles", "readwrite");
       const stored = await tx.store.get(key);
-      if (stored) await tx.store.put({ ...stored, bonusImages });
+      if (stored) await tx.store.put({ ...stored, ...update });
       await tx.done;
-      this.articles = this.articles.map((a) => (a.key === key ? { ...a, bonusImages } : a));
+      this.articles = this.articles.map((a) => (a.key === key ? { ...a, ...update } : a));
       this.changed();
     } catch {
       // Offline, or the site is down: the comic still shows, without its bonus.

@@ -11,7 +11,11 @@ interface Props {
 export function Reader({ library, articleKey }: Props) {
   const article = library.articles.find((a) => a.key === articleKey);
   const sub = library.subscriptions.find((s) => s.id === article?.subscriptionID);
-  const html = useMemo(() => (article ? renderArticle(article, sub?.siteURL) : ""), [article, sub?.siteURL]);
+  const showsImageTitles = article ? (library.siteFor(article)?.showsImageTitles ?? false) : false;
+  const html = useMemo(
+    () => (article ? renderArticle(article, sub?.siteURL, showsImageTitles) : ""),
+    [article, sub?.siteURL, showsImageTitles],
+  );
   const pane = useRef<HTMLElement>(null);
   // A new article starts at its top, not where the last one was scrolled to.
   useEffect(() => {

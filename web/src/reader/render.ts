@@ -1,10 +1,7 @@
 import DOMPurify from "dompurify";
-import { hostOf, resolveURL } from "../feeds/url";
+import { resolveURL } from "../feeds/url";
+import type { PageImage } from "../sites";
 import type { Article } from "../store/model";
-
-/** Sites whose image title text is part of the joke: shown as a caption, since touch
- *  screens can't hover. */
-const HOVER_TEXT_SITES = new Set(["xkcd.com", "smbc-comics.com"]);
 
 const FORBID_TAGS = ["style", "iframe", "frame", "frameset", "object", "embed", "form", "input", "button", "textarea", "select", "link", "meta", "base"];
 
@@ -13,7 +10,7 @@ const FORBID_TAGS = ["style", "iframe", "frame", "frameset", "object", "embed", 
  *  https (the page allows no others); images lazy-load without a referrer; image
  *  enclosures the content leaves out are added at the end; and bonus images go behind a
  *  red button, like SMBC's own. */
-export function renderArticle(article: Article, siteURL?: string): string {
+export function renderArticle(article: Article, siteURL?: string, showsImageTitles = false): string {
   const base = article.link ?? siteURL;
   const fragment = DOMPurify.sanitize(article.contentHTML ?? article.summaryHTML ?? "", {
     RETURN_DOM_FRAGMENT: true,
@@ -23,7 +20,9 @@ export function renderArticle(article: Article, siteURL?: string): string {
   });
   const doc = fragment?.ownerDocument;
   if (!fragment || !doc) return "";
-  const hoverText = HOVER_TEXT_SITES.has(hostOf(base) ?? "");
+  // Image title text that is part of the joke (xkcd, SMBC), shown as a caption since
+  // touch screens can't hover.
+  const hoverText = showsImageTitles;
 
   for (const a of Array.from(fragment.querySelectorAll("a[href]"))) {
     const href = resolveURL(a.getAttribute("href"), base);
@@ -67,7 +66,9 @@ export function renderArticle(article: Article, siteURL?: string): string {
     const src = https(image.url);
     return src !== undefined && !shown.has(src);
   });
-  if (bonus.length > 0) {
+  if (bonus.length > 0 && article.bonusVisible) {
+    for (const image of bonus) fragment.append(figure(doc, image, prepare, hoverText));
+  } else if (bonus.length > 0) {
     // <details> opens and closes without any script of ours.
     const details = doc.createElement("details");
     details.className = "srssly-bonus";
@@ -75,15 +76,7 @@ export function renderArticle(article: Article, siteURL?: string): string {
     summary.setAttribute("aria-label", "Bonus panel");
     summary.title = "Bonus panel";
     details.append(summary);
-    for (const image of bonus) {
-      const figure = doc.createElement("figure");
-      const img = doc.createElement("img");
-      img.alt = image.alt ?? "";
-      prepare(img, https(image.url)!);
-      figure.append(img);
-      if (hoverText && image.title) figure.append(caption(doc, image.title));
-      details.append(figure);
-    }
+    for (const image of bonus) details.append(figure(doc, image, prepare, hoverText));
     fragment.append(details);
   }
 
@@ -97,6 +90,16 @@ function https(url: string | undefined): string | undefined {
   if (/^https:/i.test(url)) return url;
   if (/^http:/i.test(url)) return `https:${url.slice(5)}`;
   return /^data:image\//i.test(url) ? url : undefined;
+}
+
+function figure(doc: Document, image: PageImage, prepare: (img: HTMLImageElement, src: string) => void, hoverText: boolean) {
+  const figure = doc.createElement("figure");
+  const img = doc.createElement("img");
+  img.alt = image.alt ?? "";
+  prepare(img, https(image.url)!);
+  figure.append(img);
+  if (hoverText && image.title) figure.append(caption(doc, image.title));
+  return figure;
 }
 
 function caption(doc: Document, text: string): HTMLElement {

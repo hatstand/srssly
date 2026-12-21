@@ -1,4 +1,4 @@
-import type { PageImage } from "../feeds/siteRules";
+import type { PageImage } from "../sites";
 import type { Enclosure } from "../feeds/types";
 
 export type CacheMode = "automatic" | "feedContent" | "extractedArticle" | "fullPage";
@@ -43,9 +43,11 @@ export interface Article {
   contentHTML?: string;
   enclosures: Enclosure[];
   firstSeenAtMs: number;
-  /** Images from the article's page that the feed leaves out (SMBC's bonus panel),
-   *  shown behind a button. Unset until the page has been fetched. */
+  /** Images from the article's page that the feed leaves out, from its site script's
+   *  page hook (SMBC's bonus panel). Unset until the page has been fetched. */
   bonusImages?: PageImage[];
+  /** Set when the site shows those images in the article rather than behind a button. */
+  bonusVisible?: true;
 }
 
 /** Per-feed fetch bookkeeping in this browser. */

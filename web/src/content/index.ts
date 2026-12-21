@@ -5,7 +5,7 @@
 import type * as content from "./pkg/srssly_content_wasm.js";
 
 export type Content = typeof content;
-export type { ExtractedArticle, PageImage } from "./pkg/srssly_content_wasm.js";
+export type { ExtractedArticle } from "./pkg/srssly_content_wasm.js";
 
 let ready: Promise<Content> | undefined;
 

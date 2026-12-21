@@ -46,9 +46,9 @@ describe("Library.loadBonusImages", () => {
     await library.db.put("articles", smbc);
     await library.reload();
     const links: string[] = [];
-    const fetchImages = async (_rule: unknown, link: string) => {
+    const fetchImages = async (_site: unknown, link: string) => {
       links.push(link);
-      return bonus;
+      return { images: bonus, hidden: true };
     };
     await Promise.all([library.loadBonusImages("a", fetchImages), library.loadBonusImages("a", fetchImages)]);
     await library.loadBonusImages("a", fetchImages);
@@ -63,10 +63,10 @@ describe("Library.loadBonusImages", () => {
     await library.db.put("articles", { ...smbc, key: "b", link: "https://xkcd.com/1/" });
     await library.reload();
     let calls = 0;
-    await library.loadBonusImages("b", async () => (calls++, bonus));
+    await library.loadBonusImages("b", async () => (calls++, { images: bonus, hidden: true }));
     await library.loadBonusImages("a", async () => (calls++, Promise.reject(new Error("offline"))));
-    await library.loadBonusImages("a", async () => (calls++, []));
+    await library.loadBonusImages("a", async () => (calls++, { images: [], hidden: false }));
     expect(calls).toBe(2);
-    expect((await library.db.get("articles", "a"))?.bonusImages).toEqual([]);
+    expect((await library.db.get("articles", "a"))).toMatchObject({ bonusImages: [], bonusVisible: true });
   });
 });
