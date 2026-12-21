@@ -56,6 +56,7 @@ jobs:
           cargo build --locked -p srssly-keys-ffi --lib
           cargo run --locked -p uniffi-bindgen -- generate --library target/debug/libsrssly_keys_ffi.a --language swift --out-dir target/swift
           grep -q "public func formatVersion" target/swift/SrsslyKeys.swift
+          grep -q "public func extractArticle" target/swift/SrsslyKeys.swift
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

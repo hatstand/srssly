@@ -4,11 +4,19 @@
 //!
 //! Keep this thin: types and logic live in srssly-keys, and secrets cross
 //! the boundary only where the app must store them.
+//!
+//! It also carries srssly-content's per-feed logic (see `content`), since
+//! an app links one Rust static library.
 
+mod content;
 mod records;
 mod session;
 mod sign;
 
+pub use content::{
+    ExtractedArticle, FeedItemContent, PageImage, detect_cache_mode, effective_cache_mode,
+    extract_article, is_picture_post, matching_images,
+};
 pub use records::{RecordKeys, SealedRecord, keyring_record_id};
 pub use session::{
     NewAccount, Session, create_account, prf_input, session_from_device_seal, unlock_with_passkey,

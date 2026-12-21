@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Builds the Rust key core (rust/srssly-keys-ffi) for iOS devices and the
-# Apple-silicon simulator, and writes the two generated parts of
+# Builds the app's Rust library (rust/srssly-keys-ffi: the key core and the
+# per-feed logic shared with the web client) for iOS devices, the
+# Apple-silicon simulator and Apple-silicon Macs (so `swift test` of the
+# packages can link it), and writes the two generated parts of
 # Packages/SrsslyKeys: SrsslyKeysFFI.xcframework and the Swift bindings.
 # Needs rustup (https://rustup.rs). `make project`, CI and Xcode Cloud run it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-targets=(aarch64-apple-ios aarch64-apple-ios-sim)
+targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 pkg=Packages/SrsslyKeys
 out=rust/target/ios
 cargo=(cargo --quiet)
 manifest=(--manifest-path rust/Cargo.toml --locked)
 
 rustup target add "${targets[@]}"
-export IPHONEOS_DEPLOYMENT_TARGET=26.0
+export IPHONEOS_DEPLOYMENT_TARGET=26.0 MACOSX_DEPLOYMENT_TARGET=26.0
 xcframework_args=()
 for target in "${targets[@]}"; do
   "${cargo[@]}" build "${manifest[@]}" --release -p srssly-keys-ffi --lib --target "$target"
