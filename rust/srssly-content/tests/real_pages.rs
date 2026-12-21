@@ -96,3 +96,24 @@ fn comics_keep_hover_text_but_lose_site_styling() {
     );
     assert_eq!(article.title.as_deref(), Some("Victor Von Dumb"));
 }
+
+/// Saved from a browser (images point at the saved copy's files).
+#[test]
+fn phoronix_gives_the_article_not_the_author_bio() {
+    let article = extracted(
+        "phoronix-news-Linux-7.5-Zlib-Update.html",
+        "https://www.phoronix.com/news/Linux-7.5-Zlib-Update",
+        false,
+    );
+    assert!(
+        article
+            .html
+            .contains("Zlib 1.1.3 debuted back in July of 1998")
+    );
+    assert!(article.html.contains("long overdue Zlib DEFLATE upgrade"));
+    assert!(
+        !article.html.contains("principal author"),
+        "the author bio below the article"
+    );
+    assert!(!article.html.contains("Related News"));
+}
