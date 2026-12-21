@@ -10,6 +10,7 @@
 
 pub mod cache_mode;
 pub mod detect;
+pub mod extract;
 pub mod html;
 
 pub use cache_mode::CacheMode;
