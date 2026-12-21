@@ -68,3 +68,31 @@ fn the_oatmeal_comic_gives_the_comic() {
     );
     assert!(!images.iter().any(|i| i.contains("/thumbnails/")));
 }
+
+#[test]
+fn comics_keep_hover_text_but_lose_site_styling() {
+    let page = r#"<html><head><meta property="og:title" content="Victor Von Dumb"></head><body>
+        <div id="logo"><img src="/img/site-logo.png"></div>
+        <article class="content"><div class="comic-area"><h1>Victor Von Dumb</h1><a id="comic-panels">
+          <div class="comic-panel" style="width: 900px"><img src="/comics/p1.jpg" title="Hover" class="panel"></div>
+          <div class="comic-panel"><img src="/comics/p2.jpg"></div>
+          <div class="comic-panel"><img src="/comics/p3.jpg"></div>
+        </a></div></article></body></html>"#;
+    let article = extract(
+        page,
+        &Url::parse("https://blog.test/comic/1").unwrap(),
+        true,
+    )
+    .unwrap();
+    let doc = Document::fragment(article.html.as_str());
+    assert_eq!(
+        doc.select("img").nodes()[0].attr("title").as_deref(),
+        Some("Hover")
+    );
+    assert!(
+        doc.select("[class], [style], h1").is_empty(),
+        "{}",
+        article.html
+    );
+    assert_eq!(article.title.as_deref(), Some("Victor Von Dumb"));
+}

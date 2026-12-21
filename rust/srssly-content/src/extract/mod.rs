@@ -5,6 +5,7 @@
 //! pictures: the deepest element holding most of the page's images.
 
 mod chrome;
+mod clean;
 mod pictures;
 
 use crate::html::{attr, image_url, text};
