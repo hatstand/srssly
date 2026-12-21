@@ -92,7 +92,9 @@ public final class SiteScripts: @unchecked Sendable {
         return try? JSONDecoder().decode(type, from: Data(json.utf8))
     }
 
-    private static var bundledSource: String {
+    /// The bundled `sites.js`: a copy of `sites/sites.js`, since SwiftPM
+    /// copies a symlinked resource as the link, which breaks in the bundle.
+    static var bundledSource: String {
         guard let url = Bundle.module.url(forResource: "sites", withExtension: "js"),
               let source = try? String(contentsOf: url, encoding: .utf8)
         else { return "" }

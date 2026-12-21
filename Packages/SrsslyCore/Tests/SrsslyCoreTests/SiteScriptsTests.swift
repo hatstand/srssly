@@ -33,6 +33,12 @@ import Testing
 
     let scripts = SiteScripts.bundled
 
+    @Test func bundlesTheSharedScripts() throws {
+        let shared = try String(contentsOf: Self.sitesDir.appending(path: "sites.js"), encoding: .utf8)
+        // On failure: cp sites/sites.js Packages/SrsslyCore/Sources/SrsslyCore/Resources/
+        #expect(SiteScripts.bundledSource == shared)
+    }
+
     @Test func bundlesTheScriptsForThisContract() {
         #expect(Self.conformance.apiVersion == SiteScripts.apiVersion)
         #expect(scripts.site(article: URL(string: "https://xkcd.com/1/"), feed: nil)?.name == "xkcd")
