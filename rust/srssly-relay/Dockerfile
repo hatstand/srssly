@@ -1,6 +1,6 @@
 # The relay as a static musl binary on an empty image, with the built web client beside it.
-# Build from rust/, naming web/ as the `web` context:
-#   docker build -f srssly-relay/Dockerfile --build-context web=../web -t srssly-relay .
+# Build from rust/, naming web/ and sites/ (the site scripts it imports) as contexts:
+#   docker build -f srssly-relay/Dockerfile --build-context web=../web --build-context sites=../sites -t srssly-relay .
 
 # The key core and per-feed logic as WebAssembly for the web client.
 FROM docker.io/library/rust:1.97.0-alpine AS keys
@@ -18,6 +18,7 @@ RUN npm ci --no-audit --no-fund
 COPY --from=web index.html tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.test.json vite.config.ts ./
 COPY --from=web src src
 COPY --from=web public public
+COPY --from=sites . /sites
 COPY --from=keys /web/src/keys/pkg src/keys/pkg
 COPY --from=keys /web/src/content/pkg src/content/pkg
 RUN npm run build
