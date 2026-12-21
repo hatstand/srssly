@@ -1,6 +1,6 @@
 import Foundation
 
-/// Signs relay requests. The app's implementation wraps SrsslyKeys'
+/// Signs relay requests. The app's implementation wraps SrsslyRust'
 /// `Session.signRequest`; this package doesn't link the Rust core.
 public protocol RelaySigner: Sendable {
     /// The `Srssly-*` headers for one request, signed over exactly these

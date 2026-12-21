@@ -11,7 +11,7 @@ public struct RelayCredentials: Codable, Equatable, Sendable {
     public var accountID: Data
     /// The key `sealedRoot` is sealed to.
     public var deviceKey: DeviceKey
-    /// From SrsslyKeys' `Session.sealForDevice(deviceSecret:context:)`. Open
+    /// From SrsslyRust' `Session.sealForDevice(deviceSecret:context:)`. Open
     /// it with `sessionFromDeviceSeal(keysJson:sealedRoot:deviceSecret:context:)`,
     /// passing `deviceKey.secret(for: sealContext)`.
     public var sealedRoot: Data

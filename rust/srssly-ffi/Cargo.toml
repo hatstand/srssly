@@ -1,8 +1,8 @@
 [package]
-name = "srssly-keys-ffi"
+name = "srssly-ffi"
 version = "0.1.0"
 edition = "2024"
-description = "Swift bindings (UniFFI) for srssly-keys, built into the iOS app"
+description = "Swift bindings (UniFFI) for srssly-keys and srssly-content, built into the iOS app"
 publish = false
 
 [lib]

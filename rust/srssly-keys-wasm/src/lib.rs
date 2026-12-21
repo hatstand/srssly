@@ -1,5 +1,5 @@
 //! The part of srssly-keys that the web client calls, for the browser
-//! through wasm-bindgen. It mirrors the iOS bindings (srssly-keys-ffi): the
+//! through wasm-bindgen. It mirrors the iOS bindings (srssly-ffi): the
 //! root secret stays inside WebAssembly, and JavaScript gets account IDs,
 //! signed headers and sealed records.
 

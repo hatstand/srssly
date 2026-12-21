@@ -17,5 +17,5 @@ Package.resolved
 TestFlight/
 
 # Rust key core, built by scripts/build-rust-ios.sh
-Packages/SrsslyKeys/SrsslyKeysFFI.xcframework/
-Packages/SrsslyKeys/Sources/SrsslyKeys/SrsslyKeys.swift
+Packages/SrsslyRust/SrsslyRustFFI.xcframework/
+Packages/SrsslyRust/Sources/SrsslyRust/SrsslyRust.swift

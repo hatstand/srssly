@@ -29,7 +29,7 @@ jobs:
       - name: Check the iOS libraries have no test-only code
         run: |
           rustup component add llvm-tools
-          ./scripts/check-app-lib.sh rust/target/aarch64-apple-ios/release/libsrssly_keys_ffi.a rust/target/aarch64-apple-ios-sim/release/libsrssly_keys_ffi.a
+          ./scripts/check-app-lib.sh rust/target/aarch64-apple-ios/release/libsrssly_ffi.a rust/target/aarch64-apple-ios-sim/release/libsrssly_ffi.a
       - run: xcodegen generate
       # XcodeGen rewrites the entitlements; without the associated domain, passkeys fail.
       - name: Check entitlements survived generation

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails if a built srssly-keys-ffi static library contains SoftPasskey or
+# Fails if a built srssly-ffi static library contains SoftPasskey or
 # RecoveryKey::words. The real guard is that the FFI crate enables none of
 # srssly-keys' test-only features (rust.yml checks that); this is a backstop.
 # It matches mangled names (v0 and legacy both length-prefix identifiers), so

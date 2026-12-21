@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// The P-256 key this device seals the account's root secret to, so the
-/// Keychain never holds the raw root (SrsslyKeys' `Session.sealForDevice`).
+/// Keychain never holds the raw root (SrsslyRust' `Session.sealForDevice`).
 /// On a device it lives in the Secure Enclave, and what's stored is only a
 /// handle that this device's Secure Enclave can use: a copied Keychain item
 /// opens nothing anywhere else.

@@ -1,4 +1,4 @@
-import SrsslyKeys
+import SrsslyRust
 import SwiftUI
 
 /// App settings, shown as a sheet from the main toolbar.
@@ -40,7 +40,7 @@ struct SettingsView: View {
                 if let relayAccount { SyncSettingsSection(account: relayAccount) }
                 Section("About") {
                     // From the Rust key core, so this also shows it is linked in.
-                    LabeledContent("Key Format", value: String(SrsslyKeys.formatVersion()))
+                    LabeledContent("Key Format", value: String(SrsslyRust.formatVersion()))
                 }
             }
             .task(id: badgeEnabled) {

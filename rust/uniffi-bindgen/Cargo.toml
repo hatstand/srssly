@@ -2,9 +2,9 @@
 name = "uniffi-bindgen"
 version = "0.1.0"
 edition = "2024"
-description = "Generates the Swift bindings for srssly-keys-ffi"
+description = "Generates the Swift bindings for srssly-ffi"
 publish = false
 
 [dependencies]
-# Must match the uniffi version in srssly-keys-ffi.
+# Must match the uniffi version in srssly-ffi.
 uniffi = { version = "0.33.0", features = ["cli"] }

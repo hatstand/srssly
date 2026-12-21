@@ -1,3 +1,3 @@
 [workspace]
 resolver = "3"
-members = ["srssly-content", "srssly-content-wasm", "srssly-keys", "srssly-keys-ffi", "srssly-keys-wasm", "srssly-relay", "uniffi-bindgen"]
+members = ["srssly-content", "srssly-content-wasm", "srssly-ffi", "srssly-keys", "srssly-keys-wasm", "srssly-relay", "uniffi-bindgen"]

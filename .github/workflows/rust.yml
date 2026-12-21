@@ -32,15 +32,15 @@ jobs:
           # export-root-secret. Allowing show-recovery-key is a deliberate
           # change for the recovery key screen.
           # The web client's WebAssembly bindings are held to the same rule.
-          for crate in srssly-keys-ffi srssly-keys-wasm; do
+          for crate in srssly-ffi srssly-keys-wasm; do
             features=$(cargo tree --locked -p $crate -e features -i srssly-keys)
             if grep -E 'srssly-keys feature "(cli|soft-passkey|show-recovery-key|export-root-secret)"' <<<"$features"; then
               echo "$crate enables a test-only srssly-keys feature" >&2
               exit 1
             fi
           done
-          cargo build --locked --release -p srssly-keys-ffi --lib
-          ../scripts/check-app-lib.sh target/release/libsrssly_keys_ffi.a
+          cargo build --locked --release -p srssly-ffi --lib
+          ../scripts/check-app-lib.sh target/release/libsrssly_ffi.a
           # The symbol check must catch the code it looks for.
           cargo build --locked --release -p srssly-keys --lib --features cli
           if ../scripts/check-app-lib.sh target/release/libsrssly_keys.rlib >/dev/null 2>&1; then
@@ -53,10 +53,10 @@ jobs:
           cargo clippy --locked -p srssly-keys-wasm -p srssly-content-wasm --target wasm32-unknown-unknown -- -D warnings
       - name: Generate the Swift bindings
         run: |
-          cargo build --locked -p srssly-keys-ffi --lib
-          cargo run --locked -p uniffi-bindgen -- generate --library target/debug/libsrssly_keys_ffi.a --language swift --out-dir target/swift
-          grep -q "public func formatVersion" target/swift/SrsslyKeys.swift
-          grep -q "public func extractArticle" target/swift/SrsslyKeys.swift
+          cargo build --locked -p srssly-ffi --lib
+          cargo run --locked -p uniffi-bindgen -- generate --library target/debug/libsrssly_ffi.a --language swift --out-dir target/swift
+          grep -q "public func formatVersion" target/swift/SrsslyRust.swift
+          grep -q "public func extractArticle" target/swift/SrsslyRust.swift
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

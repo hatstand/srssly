@@ -3,7 +3,7 @@ import OSLog
 import SwiftData
 
 /// Seals and opens records with the account's record keys. The app's
-/// implementation wraps SrsslyKeys' `RecordKeys`.
+/// implementation wraps SrsslyRust' `RecordKeys`.
 public protocol RecordSealer: Sendable {
     /// The record's ID and sealed body.
     func recordID(name: String) -> Data
@@ -11,7 +11,7 @@ public protocol RecordSealer: Sendable {
     func open(id: Data, body: Data) throws -> Data
 }
 
-/// Opens record keys from the keyring record (SrsslyKeys' `Session.openRecordKeys`).
+/// Opens record keys from the keyring record (SrsslyRust' `Session.openRecordKeys`).
 public protocol RelayKeys: Sendable {
     func openKeyring(_ body: Data) throws -> any RecordSealer
 }

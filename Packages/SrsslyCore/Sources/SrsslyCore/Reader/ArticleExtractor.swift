@@ -1,5 +1,5 @@
 import Foundation
-import SrsslyKeys
+import SrsslyRust
 
 /// Pulls the article out of a web page, leaving the site's navigation,
 /// banners, menus, share buttons and footers behind.
@@ -22,7 +22,7 @@ public enum ArticleExtractor {
 
     /// Whether a post whose feed entry is `feedHTML` is mostly pictures.
     public static func isPicturePost(feedHTML: String?) -> Bool {
-        SrsslyKeys.isPicturePost(feedHtml: feedHTML)
+        SrsslyRust.isPicturePost(feedHtml: feedHTML)
     }
 
     /// The article in `html`, or nil if nothing on the page looks like one.
