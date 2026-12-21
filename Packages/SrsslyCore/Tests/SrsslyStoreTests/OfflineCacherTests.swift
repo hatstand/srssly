@@ -227,7 +227,7 @@ actor StubResourceFetcher: ResourceFetching {
         let sub = try subscription("https://www.smbc-comics.com/comic/rss", detected: .feedContent)
         let a = try article(sub, comic, link: link.absoluteString, html: item.summaryHTML)
         await fetcher.set(link.absoluteString, html: try SMBCFixtures.page(comic), status: 500)
-        let images = SiteRules.pageImages(try SMBCFixtures.page(comic), pageURL: link, selectors: ["#cc-comic", "#aftercomic img"])
+        let images = SiteScripts.bundled.pageExtras(site: "SMBC", html: try SMBCFixtures.page(comic), pageURL: link).images
         for image in images { await fetcher.set(image.url.absoluteString, bytes: 10) }
 
         #expect(await makeCacher().run(allowsCellular: false, now: now).cached == 1)
@@ -236,6 +236,7 @@ actor StubResourceFetcher: ResourceFetching {
         let bonus = try #require(saved.extraImages.last)
         #expect(bonus.url.lastPathComponent.hasSuffix("after.webp"))
         #expect(cache.hasResource(bonus.url), "bonus panel kept for offline reading")
+        #expect(saved.extraImagesHidden, "behind the red button, as SMBC's script says")
     }
 
     @Test func errorStatusPageWithoutTheRulesImagesIsRetried() async throws {

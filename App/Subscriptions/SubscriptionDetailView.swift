@@ -73,8 +73,8 @@ struct SubscriptionDetailView: View {
 
     /// The mode articles are saved with when `chosen` is picked.
     private func effectiveMode(_ chosen: CacheMode) -> CacheMode {
-        let rule = SiteRules.rule(article: subscription.siteURL, feed: subscription.feedURL)
-        return CacheModeDetector.effectiveMode(chosen, siteRule: rule?.cacheMode, detected: fetchState?.detectedCacheMode ?? .feedContent)
+        let site = SiteScripts.bundled.site(article: subscription.siteURL, feed: subscription.feedURL)
+        return CacheModeDetector.effectiveMode(chosen, siteRule: site?.cacheMode, detected: fetchState?.detectedCacheMode ?? .feedContent)
     }
 
     private var automaticLabel: String {
