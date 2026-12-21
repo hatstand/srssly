@@ -4,7 +4,7 @@
 
 use super::clean::{class_weight, link_density};
 use super::{ancestors, select, tag};
-use crate::html::text;
+use crate::html::{attr, text};
 use dom_query::{NodeId, NodeRef};
 use std::collections::HashMap;
 
@@ -44,6 +44,10 @@ fn is_block(node: &NodeRef) -> bool {
     node.is_element() && BLOCK_TAGS.contains(&tag(node).as_str())
 }
 
+fn chars(node: &NodeRef) -> usize {
+    text(node).chars().count()
+}
+
 /// Wraps text sitting directly in a container beside blocks (an article
 /// written as text and `<br>`s around a picture, as on Phoronix) in
 /// paragraphs, so it scores as the article does.
@@ -77,7 +81,6 @@ pub(super) fn wrap_loose_text(body: &NodeRef) {
 }
 
 /// The element whose paragraphs make it the article.
-#[allow(dead_code)] // The scores are for gathering its siblings, next.
 pub(super) struct Candidate<'a> {
     pub element: NodeRef<'a>,
     pub score: f64,
@@ -173,4 +176,65 @@ pub(super) fn top_candidate<'a>(body: &NodeRef<'a>) -> Option<Candidate<'a>> {
         score: top_score,
         scores,
     })
+}
+
+/// The top candidate plus siblings that belong with it: a lead image just
+/// before it, or sections and paragraphs split off into their own
+/// containers.
+pub(super) fn assemble<'a>(candidate: &Candidate<'a>, container: &NodeRef<'a>) {
+    let top = candidate.element;
+    let Some(parent) = top.parent().filter(|p| p.is_element() && tag(p) != "body") else {
+        container.append_child(&top);
+        return;
+    };
+    let top_class = top.class().map(|c| c.to_string()).unwrap_or_default();
+    // Siblings scoring a fifth of the article are more of it (posts split
+    // into sections, an image with a caption).
+    let threshold = (candidate.score * 0.2).max(10.0);
+    let siblings = parent.element_children();
+    let top_index = siblings.iter().position(|s| s.id == top.id).unwrap_or(0);
+    for (index, sibling) in siblings.iter().enumerate() {
+        let same_class = !top_class.is_empty() && sibling.class().is_some_and(|c| *c == *top_class);
+        let mut score = candidate.scores.get(&sibling.id).copied().unwrap_or(0.0);
+        if same_class {
+            score += candidate.score * 0.2;
+        }
+        let keep = sibling.id == top.id
+            || score >= threshold
+            || (same_class && chars(sibling) > 80)
+            || (tag(sibling) == "p" && chars(sibling) > 80 && link_density(sibling) < 0.25)
+            || (index + 1 == top_index && is_lead_image(sibling));
+        if keep {
+            container.append_child(sibling);
+        }
+    }
+}
+
+/// An image (or figure) with little text, that isn't an avatar or icon.
+fn is_lead_image(e: &NodeRef) -> bool {
+    let images = if tag(e) == "img" {
+        vec![*e]
+    } else {
+        select(e, "img")
+    };
+    let [image] = images.as_slice() else {
+        return false;
+    };
+    let width: i64 = attr(image, "width")
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(0);
+    chars(e) < 200 && (width == 0 || width >= 300)
+}
+
+/// Whether an image comes before the first paragraph of text.
+pub(super) fn starts_with_image(content: &NodeRef) -> bool {
+    for e in select(content, "img, p") {
+        if tag(&e) == "img" {
+            return true;
+        }
+        if chars(&e) > 40 {
+            return false;
+        }
+    }
+    false
 }
