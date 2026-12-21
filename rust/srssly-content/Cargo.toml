@@ -1,0 +1,10 @@
+[package]
+name = "srssly-content"
+version = "0.1.0"
+edition = "2024"
+description = "Per-feed logic shared by the iOS and web clients: how to keep articles offline, article extraction"
+publish = false
+
+[dependencies]
+dom_query = "0.30.1"
+url = "2.5.7"
