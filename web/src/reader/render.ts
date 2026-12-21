@@ -12,7 +12,7 @@ const FORBID_TAGS = ["style", "iframe", "frame", "frameset", "object", "embed", 
  *  red button, like SMBC's own. */
 export function renderArticle(article: Article, siteURL?: string, showsImageTitles = false): string {
   const base = article.link ?? siteURL;
-  const fragment = DOMPurify.sanitize(article.contentHTML ?? article.summaryHTML ?? "", {
+  const fragment = DOMPurify.sanitize(article.extractedHTML ?? article.contentHTML ?? article.summaryHTML ?? "", {
     RETURN_DOM_FRAGMENT: true,
     FORBID_TAGS,
     FORBID_ATTR: ["style", "class", "id", "width", "height"],
