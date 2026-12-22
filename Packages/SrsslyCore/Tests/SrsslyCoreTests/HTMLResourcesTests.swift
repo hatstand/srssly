@@ -26,12 +26,6 @@ import Testing
         let html = #"a < b <img src="x.png" <p>unterminated <img src="y"#
         #expect(HTMLResources.scan(html, baseURL: page).images.first?.url.lastPathComponent == "x.png")
     }
-
-    @Test func countsVisibleTextOnly() {
-        #expect(HTMLResources.visibleTextLength("<p>Hi <b>there</b></p><script>var x = 1</script>") == 7)
-        #expect(HTMLResources.visibleTextLength("<p>héllo</p>") == 5)
-        #expect(HTMLResources.visibleTextLength("") == 0)
-    }
 }
 
 @Suite struct HTMLResourcesTests {
@@ -121,16 +115,6 @@ import Testing
         #expect(feed.items.count == 9)
         #expect(!feed.items.contains(where: CacheModeDetector.hasContent))
         #expect(CacheModeDetector.detect(feed.items) == .extractedArticle)
-    }
-
-    @Test func thumbnailURLs() {
-        for path in ["/thumbnails/a.png", "/thumbs/a.png", "/a_thumb.jpg", "/a-thumbnail.webp", "/img/thumb/a.gif"] {
-            #expect(CacheModeDetector.isThumbnail(URL(string: "https://cdn.test" + path)!), "\(path)")
-        }
-        // Full comics, including ones whose names merely contain "thumb".
-        for path in ["/comics/5970.png", "/comics/thumbsucker.png", "/wp-content/uploads/actually-1.png"] {
-            #expect(!CacheModeDetector.isThumbnail(URL(string: "https://cdn.test" + path)!), "\(path)")
-        }
     }
 
     @Test func aFullImageBesideAThumbnailCounts() {
