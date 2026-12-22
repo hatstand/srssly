@@ -2,6 +2,7 @@
 //! pictures, with any text among them (Penny Arcade's panels, The
 //! Oatmeal's strip).
 
+use super::clean::clean;
 use super::{Article, absolutize, ancestors, chrome, page_title, select};
 use crate::html::{attr, image_url, is_thumbnail};
 use dom_query::{Document, NodeId, NodeRef};
@@ -46,13 +47,15 @@ pub(super) fn extract(html: &str, page_url: &Url) -> Option<Article> {
             img.remove_from_parent();
         }
     }
+    let title = page_title(&doc);
+    clean(&content, title.as_deref());
     absolutize(&content, page_url);
     if select(&content, "img").is_empty() {
         return None;
     }
     Some(Article {
         html: content.inner_html().to_string(),
-        title: page_title(&doc),
+        title,
     })
 }
 
