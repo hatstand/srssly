@@ -2,10 +2,10 @@ name: Web
 
 on:
   pull_request:
-    paths: ["web/**", "rust/Cargo.lock", "rust/srssly-keys/**", "rust/srssly-keys-wasm/**", "rust/srssly-content/**", "rust/srssly-content-wasm/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "rust/Cargo.lock", "rust/srssly-keys/**", "rust/srssly-keys-wasm/**", "rust/srssly-content/**", "rust/srssly-content-wasm/**", "sites/**", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["web/**", "rust/Cargo.lock", "rust/srssly-keys/**", "rust/srssly-keys-wasm/**", "rust/srssly-content/**", "rust/srssly-content-wasm/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "rust/Cargo.lock", "rust/srssly-keys/**", "rust/srssly-keys-wasm/**", "rust/srssly-content/**", "rust/srssly-content-wasm/**", "sites/**", ".github/workflows/web.yml"]
 
 concurrency:
   group: web-${{ github.ref }}
@@ -31,5 +31,7 @@ jobs:
           scripts/install-wasm-bindgen.sh
           npm run wasm
       - run: npm run typecheck
+      - name: Typecheck the site scripts shared with iOS
+        run: npx tsc -p ../sites
       - run: npm test
       - run: npm run build

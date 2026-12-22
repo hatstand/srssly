@@ -8,7 +8,7 @@ name: Deploy relay
 on:
   push:
     branches: [main]
-    paths: ["rust/**", "web/**", "rust-toolchain.toml", "scripts/check-app-lib.sh", ".github/workflows/rust.yml", ".github/workflows/relay-deploy.yml"]
+    paths: ["rust/**", "web/**", "sites/**", "rust-toolchain.toml", "scripts/check-app-lib.sh", ".github/workflows/rust.yml", ".github/workflows/relay-deploy.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -37,7 +37,9 @@ jobs:
         with:
           context: rust
           file: rust/srssly-relay/Dockerfile
-          build-contexts: web=web
+          build-contexts: |
+            web=web
+            sites=sites
           push: true
           tags: |
             ghcr.io/hatstand/srssly-relay:${{ github.sha }}

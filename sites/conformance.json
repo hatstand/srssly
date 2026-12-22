@@ -1,0 +1,32 @@
+{
+  "//": "Cases every host of sites.js runs (web: vitest; iOS: SrsslyCore tests). Pages are in fixtures/, served at pageURL. Hosts as an article's or feed's URL gives them.",
+  "apiVersion": 1,
+  "siteFor": [
+    { "articleHost": "xkcd.com", "expect": { "name": "xkcd", "showsImageTitles": true, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "articleHost": "what-if.xkcd.com", "expect": { "name": "xkcd", "showsImageTitles": true, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "articleHost": "www.smbc-comics.com", "expect": { "name": "SMBC", "showsImageTitles": true, "pagesHaveErrorStatus": true, "readsPage": true } },
+    { "articleHost": "www.penny-arcade.com", "expect": { "name": "Penny Arcade", "cacheMode": "extractedArticle", "showsImageTitles": false, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "articleHost": "feeds.feedburner.com", "feedHost": "lfg.co", "expect": { "name": "Looking For Group", "cacheMode": "fullPage", "showsImageTitles": false, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "feedHost": "tapas.io", "expect": { "name": "Tapas", "cacheMode": "fullPage", "showsImageTitles": false, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "articleHost": "xkcd.com", "feedHost": "lfg.co", "expect": { "name": "xkcd", "showsImageTitles": true, "pagesHaveErrorStatus": false, "readsPage": false } },
+    { "articleHost": "notxkcd.com", "expect": null },
+    { "articleHost": "xkcd.com.example.org", "expect": null }
+  ],
+  "pageExtras": [
+    {
+      "site": "SMBC",
+      "page": "smbc-mustache.html",
+      "pageURL": "https://www.smbc-comics.com/comic/mustache",
+      "expect": {
+        "hidden": true,
+        "images": [
+          {
+            "url": "https://www.smbc-comics.com/comics/1795732598-20261128.webp",
+            "title": "Slightly regretting that I didn't do an earlier version where the guy actually declares his gayest weaknesses."
+          },
+          { "url": "https://www.smbc-comics.com/comics/179573264820261128after.webp" }
+        ]
+      }
+    }
+  ]
+}
