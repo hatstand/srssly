@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import SrsslyKeys
+import SrsslyRust
 
 /// Picks how to keep a feed's articles offline when its subscription is set
 /// to `CacheMode.automatic`.

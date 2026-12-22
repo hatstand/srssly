@@ -1,10 +1,10 @@
 import AuthenticationServices
 import CryptoKit
-import SrsslyKeys
+import SrsslyRust
 import SwiftUI
 
 /// Passkeys for the sync relay. Their PRF extension gives the secret that
-/// unlocks the account's root (SrsslyKeys' `prfInput`), so a passkey is all
+/// unlocks the account's root (SrsslyRust' `prfInput`), so a passkey is all
 /// a device needs to join.
 @MainActor
 enum Passkeys {

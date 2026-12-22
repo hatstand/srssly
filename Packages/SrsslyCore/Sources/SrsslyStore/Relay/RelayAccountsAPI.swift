@@ -7,7 +7,7 @@ extension RelayClient {
     /// `invite` is a token from `srssly-relay invite`, when the relay asks
     /// for one.
     public func createAccount(keysJSON: String, invite: String?) async throws {
-        // The record goes in exactly as SrsslyKeys wrote it.
+        // The record goes in exactly as SrsslyRust wrote it.
         var body = #"{"keys":"# + keysJSON
         if let invite = invite?.trimmingCharacters(in: .whitespacesAndNewlines), !invite.isEmpty {
             body += #","invite":"# + String(decoding: try JSONEncoder().encode(invite), as: UTF8.self)
@@ -16,7 +16,7 @@ extension RelayClient {
         _ = try await send("POST", "/v1/accounts", body: Data(body.utf8))
     }
 
-    /// Writes a new account's keyring record (sealed by SrsslyKeys'
+    /// Writes a new account's keyring record (sealed by SrsslyRust'
     /// `RecordKeys.keyringBody`), which must not exist yet.
     public func createKeyring(_ body: Data) async throws {
         let results = try await writeRecords([RelayWrite(id: RelaySync.keyringID, expectedVersion: 0, body: body)])

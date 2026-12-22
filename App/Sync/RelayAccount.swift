@@ -1,7 +1,7 @@
 import AuthenticationServices
 import Foundation
 import OSLog
-import SrsslyKeys
+import SrsslyRust
 import SrsslyStore
 import SwiftData
 import SwiftUI

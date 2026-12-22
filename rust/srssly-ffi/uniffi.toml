@@ -1,0 +1,4 @@
+[bindings.swift]
+module_name = "SrsslyRust"
+ffi_module_name = "SrsslyRustFFI"
+ffi_module_filename = "SrsslyRustFFI"

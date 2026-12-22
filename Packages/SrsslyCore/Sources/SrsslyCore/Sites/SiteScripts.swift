@@ -1,6 +1,6 @@
 import Foundation
 import JavaScriptCore
-import SrsslyKeys
+import SrsslyRust
 
 /// A site's settings from the shared site scripts.
 public struct SiteInfo: Sendable, Equatable, Decodable {

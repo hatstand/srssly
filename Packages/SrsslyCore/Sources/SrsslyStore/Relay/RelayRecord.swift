@@ -2,7 +2,7 @@ import Foundation
 import SrsslyCore
 
 /// The plaintext of one sync record: a subscription or an article's state,
-/// as the JSON in docs/sync-protocol.md ("Record content"). SrsslyKeys seals
+/// as the JSON in docs/sync-protocol.md ("Record content"). SrsslyRust seals
 /// it before it leaves the device.
 public struct RelayRecord: Equatable, Sendable {
     public enum Content: Equatable, Sendable {
@@ -25,7 +25,7 @@ public struct RelayRecord: Equatable, Sendable {
         self.modifiedAt = modifiedAt.relayRounded
     }
 
-    /// The name SrsslyKeys derives the record ID from: a subscription's UUID
+    /// The name SrsslyRust derives the record ID from: a subscription's UUID
     /// in lower case, or an article state's `ArticleKey`.
     public var name: String {
         switch content {

@@ -1,9 +1,9 @@
 import Foundation
-import SrsslyKeys
+import SrsslyRust
 import SrsslyStore
 
 // SrsslyStore's relay sync doesn't link the Rust key core; these adapt the
-// SrsslyKeys session and record keys to its protocols.
+// SrsslyRust session and record keys to its protocols.
 
 struct SessionSigner: RelaySigner {
     let session: Session

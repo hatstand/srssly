@@ -1,6 +1,6 @@
-//! The part of srssly-keys that the iOS app calls, exported to Swift with
-//! UniFFI. Swift sees these as the `SrsslyKeys` module; see
-//! `scripts/build-rust-ios.sh`.
+//! The parts of srssly-keys and srssly-content that the iOS app calls,
+//! exported to Swift with UniFFI. Swift sees these as the `SrsslyRust`
+//! module; see `scripts/build-rust-ios.sh`.
 //!
 //! Keep this thin: types and logic live in srssly-keys, and secrets cross
 //! the boundary only where the app must store them.

@@ -8,7 +8,7 @@ A fast, local-first RSS reader for iOS.
 
 ## Building
 
-Requires Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and [rustup](https://rustup.rs). `make project` builds the Rust key core into `Packages/SrsslyKeys` with `scripts/build-rust-ios.sh` before generating the project.
+Requires Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and [rustup](https://rustup.rs). `make project` builds the app's Rust library (the key core and the per-feed logic shared with the web client) into `Packages/SrsslyRust` with `scripts/build-rust-ios.sh` before generating the project.
 
 ```sh
 make open        # generate Srssly.xcodeproj and open it

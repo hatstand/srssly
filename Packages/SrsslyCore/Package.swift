@@ -20,12 +20,12 @@ let package = Package(
         // isn't committed, and a parser sees untrusted pages.
         .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.14.3"),
         // The app's Rust library; scripts/build-rust-ios.sh generates it.
-        .package(path: "../SrsslyKeys"),
+        .package(path: "../SrsslyRust"),
     ],
     targets: [
         .target(
             name: "SrsslyCore",
-            dependencies: ["SwiftSoup", .product(name: "SrsslyKeys", package: "SrsslyKeys")],
+            dependencies: ["SwiftSoup", .product(name: "SrsslyRust", package: "SrsslyRust")],
             resources: [.process("Resources")]
         ),
         .target(name: "SrsslyStore", dependencies: ["SrsslyCore"]),
