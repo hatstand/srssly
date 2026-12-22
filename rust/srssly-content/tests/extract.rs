@@ -117,6 +117,22 @@ fn makes_links_and_images_absolute() {
 }
 
 #[test]
+fn leads_with_the_sharing_image_when_the_article_does_not() {
+    let (_, doc) = extracted();
+    assert_eq!(srcs(&doc)[0], "https://cdn.test/hero.png");
+    let generic = page().replace(
+        "https://cdn.test/hero.png",
+        "https://cdn.test/default-og-image.png",
+    );
+    assert!(
+        !extract(&generic, &page_url(), false)
+            .unwrap()
+            .html
+            .contains("default-og-image")
+    );
+}
+
+#[test]
 fn pages_without_an_article_give_nothing() {
     let shell = r#"<div id="root">Loading…</div><nav><a href="/">Home</a></nav>"#;
     assert_eq!(extract(shell, &page_url(), false), None);

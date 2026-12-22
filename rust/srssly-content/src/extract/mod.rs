@@ -11,7 +11,7 @@ mod clean;
 mod pictures;
 mod text;
 
-use crate::html::{attr, image_url, text};
+use crate::html::{attr, image_url, resolve, text};
 use dom_query::{Document, NodeRef, Selection};
 use url::Url;
 
@@ -55,9 +55,14 @@ fn text_article(html: &str, page_url: &Url) -> Option<Article> {
     text::wrap_loose_text(&body);
     let candidate = text::top_candidate(&body)?;
     let content = doc.tree.new_element("div");
-    content.append_child(&candidate.element);
+    text::assemble(&candidate, &content);
     clean::clean(&content, title.as_deref());
     absolutize(&content, page_url);
+    if let Some(lead) = lead_image(&doc, page_url).filter(|_| !text::starts_with_image(&content)) {
+        let img = doc.tree.new_element("img");
+        img.set_attr("src", lead.as_str());
+        content.prepend_child(&img);
+    }
     let length = content
         .text()
         .chars()
@@ -67,6 +72,26 @@ fn text_article(html: &str, page_url: &Url) -> Option<Article> {
         html: content.inner_html().to_string(),
         title,
     })
+}
+
+/// The page's sharing image, which on most sites is the article's hero
+/// image, kept in a header the extraction leaves behind. Generic site
+/// images are skipped.
+fn lead_image(doc: &Document, base: &Url) -> Option<Url> {
+    let url = ["meta[property='og:image']", "meta[name='twitter:image']"]
+        .iter()
+        .find_map(|s| {
+            doc.select(s)
+                .nodes()
+                .first()
+                .and_then(|m| attr(m, "content"))
+                .and_then(|v| resolve(&v, Some(base)))
+        })?;
+    let path = url.path().to_ascii_lowercase();
+    let generic = ["default", "logo", "placeholder", "fallback", "og-image"]
+        .iter()
+        .any(|w| path.contains(w));
+    (!generic).then_some(url)
 }
 
 /// The lowercase tag name.
