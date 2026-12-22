@@ -22,9 +22,9 @@ describe("renderArticle", () => {
     expect(html).toContain('<img src="https://cdn.test/1.png" loading="lazy" decoding="async" referrerpolicy="no-referrer">');
   });
 
-  it("captions image title text on xkcd and SMBC only", () => {
+  it("captions image title text when the site script says it's hover text", () => {
     const img = '<img src="https://imgs.xkcd.com/c.png" title="The joke">';
-    expect(renderArticle(article(img, { link: "https://xkcd.com/3000/" }))).toContain('<p class="srssly-hover-text">The joke</p>');
+    expect(renderArticle(article(img), undefined, true)).toContain('<p class="srssly-hover-text">The joke</p>');
     expect(renderArticle(article(img))).not.toContain("srssly-hover-text");
   });
 
@@ -52,13 +52,19 @@ describe("renderArticle", () => {
         { url: "https://www.smbc-comics.com/comics/1.webp" },
         { url: "http://www.smbc-comics.com/comics/1after.webp", alt: "Bonus", title: "More joke" },
       ],
-    }));
+    }), undefined, true);
     expect(html).toContain(
       '<details class="srssly-bonus"><summary aria-label="Bonus panel" title="Bonus panel"></summary><figure>' +
         '<img alt="Bonus" src="https://www.smbc-comics.com/comics/1after.webp" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
         '<p class="srssly-hover-text">More joke</p></figure></details>',
     );
     expect(html.match(/1\.webp/g)).toHaveLength(1);
+  });
+
+  it("shows bonus images in the article when the site doesn't hide them", () => {
+    const html = renderArticle(article("<p>Hi</p>", { bonusImages: [{ url: "https://a.test/2.png" }], bonusVisible: true }));
+    expect(html).toContain('<figure><img alt="" src="https://a.test/2.png"');
+    expect(html).not.toContain("srssly-bonus");
   });
 
   it("adds no button when every bonus image is already shown", () => {

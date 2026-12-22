@@ -80,8 +80,8 @@ describe("refreshDue", () => {
     await refreshDue(db, client, now);
     const [first] = await db.getAll("articles");
     const bonusImages = [{ url: "https://example.com/after.png" }];
-    await db.put("articles", { ...first!, bonusImages });
+    await db.put("articles", { ...first!, bonusImages, bonusVisible: true });
     await refreshDue(db, client, now + REFRESH_INTERVAL_MS);
-    expect((await db.getAll("articles"))[0]?.bonusImages).toEqual(bonusImages);
+    expect((await db.getAll("articles"))[0]).toMatchObject({ bonusImages, bonusVisible: true });
   });
 });
