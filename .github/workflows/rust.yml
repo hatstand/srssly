@@ -50,7 +50,7 @@ jobs:
       - name: Build the web client's WebAssembly bindings
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo clippy --locked -p srssly-keys-wasm --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --locked -p srssly-keys-wasm -p srssly-content-wasm --target wasm32-unknown-unknown -- -D warnings
       - name: Generate the Swift bindings
         run: |
           cargo build --locked -p srssly-keys-ffi --lib

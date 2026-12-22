@@ -2,3 +2,4 @@ node_modules/
 dist/
 .env.local
 src/keys/pkg/
+src/content/pkg/

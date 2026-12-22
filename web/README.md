@@ -10,13 +10,16 @@ relay's content security policy allows only the app's own scripts and
 styles: no inline scripts or styles, no third-party hosts.
 
 The key core (`rust/srssly-keys-wasm`) runs in the browser as WebAssembly,
-so the web app unlocks, signs and decrypts exactly as iOS does. Build it
-once, and again after changing the Rust (needs rustup):
+so the web app unlocks, signs and decrypts exactly as iOS does. So does the
+per-feed logic shared with iOS (`rust/srssly-content-wasm`: article
+extraction, offline-mode detection), as a separate module loaded only when
+an article needs its page. Build them once, and again after changing the
+Rust (needs rustup):
 
 ```sh
 cd web
 scripts/install-wasm-bindgen.sh   # the wasm-bindgen CLI matching Cargo.lock
-npm run keys                      # src/keys/pkg, not checked in
+npm run wasm                      # src/keys/pkg and src/content/pkg, not checked in
 ```
 
 ```sh
