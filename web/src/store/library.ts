@@ -1,6 +1,16 @@
-import { type PageExtras, type SiteInfo, siteFor } from "../sites";
+import type { PageUpdate } from "../feeds/page";
+import { type SiteInfo, siteFor } from "../sites";
 import type { DB } from "./db";
 import type { Article, ArticleState, FetchState, Subscription } from "./model";
+
+/** What deciding whether an article needs its page takes. */
+export interface PageContext {
+  /** The subscription's choice. */
+  cacheMode: string;
+  site: SiteInfo | undefined;
+  /** The feed's latest articles, newest first. */
+  recent: Article[];
+}
 
 export type SyncStatus = { state: "idle" } | { state: "syncing" } | { state: "failed"; message: string };
 
@@ -20,7 +30,7 @@ export class Library {
   /** Called after a local edit, so sync can send it. */
   onEdit: () => void = () => {};
   private version = 0;
-  private readonly fetchingBonus = new Set<string>();
+  private readonly fetchingPages = new Set<string>();
   private readonly listeners = new Set<() => void>();
 
   constructor(db: DB) {
@@ -87,17 +97,23 @@ export class Library {
     return siteFor(article.link, this.subscriptions.find((s) => s.id === article.subscriptionID)?.feedURL);
   }
 
-  /** Runs the page hook of an article's site script, if it has one (SMBC's red-button
-   *  panel), and keeps what it adds, so the page is fetched once. A failure is retried
-   *  next time. */
-  async loadBonusImages(key: string, fetchExtras: (site: SiteInfo, link: string) => Promise<PageExtras>): Promise<void> {
+  /** Reads an article's page when it needs it, once: to pull the article out of it (feeds
+   *  of teasers, Penny Arcade's comics) or for its site script's page hook (SMBC's red-button
+   *  panel). `load` says what the page adds, or undefined if the article needs nothing from
+   *  it. A failure is retried next time. */
+  async loadPage(key: string, load: (article: Article, context: PageContext) => Promise<PageUpdate | undefined>, nowMs = Date.now()): Promise<void> {
     const article = this.articles.find((a) => a.key === key);
-    const site = article && this.siteFor(article);
-    if (!article?.link || !site?.readsPage || article.bonusImages !== undefined || this.fetchingBonus.has(key)) return;
-    this.fetchingBonus.add(key);
+    // Articles stored before pageLoadedAtMs existed had read their page if they had bonus images.
+    if (!article?.link || article.pageLoadedAtMs !== undefined || article.bonusImages !== undefined || this.fetchingPages.has(key)) return;
+    const subscription = this.subscriptions.find((s) => s.id === article.subscriptionID);
+    const site = this.siteFor(article);
+    // The feed's latest items, to tell a feed of teasers from one of whole posts.
+    const recent = this.articles.filter((a) => a.subscriptionID === article.subscriptionID).slice(0, 20);
+    this.fetchingPages.add(key);
     try {
-      const extras = await fetchExtras(site, article.link);
-      const update = { bonusImages: extras.images, ...(extras.hidden ? {} : { bonusVisible: true as const }) };
+      const loaded = await load(article, { cacheMode: subscription?.cacheMode ?? "automatic", site, recent });
+      if (loaded === undefined) return;
+      const update = { ...loaded, pageLoadedAtMs: nowMs };
       const tx = this.db.transaction("articles", "readwrite");
       const stored = await tx.store.get(key);
       if (stored) await tx.store.put({ ...stored, ...update });
@@ -105,9 +121,9 @@ export class Library {
       this.articles = this.articles.map((a) => (a.key === key ? { ...a, ...update } : a));
       this.changed();
     } catch {
-      // Offline, or the site is down: the comic still shows, without its bonus.
+      // Offline, or the site is down: the feed's own content still shows.
     } finally {
-      this.fetchingBonus.delete(key);
+      this.fetchingPages.delete(key);
     }
   }
 

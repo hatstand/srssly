@@ -3,7 +3,8 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { articlesFor } from "../ui/selection";
 import { openLibraryDB } from "./db";
-import { Library } from "./library";
+import { Library, type PageContext } from "./library";
+import type { Article } from "./model";
 
 describe("Library.setState", () => {
   it("stores changed states with a new modifiedAtMs, and tells sync", async () => {
@@ -37,36 +38,42 @@ describe("Library.setState", () => {
   });
 });
 
-describe("Library.loadBonusImages", () => {
+describe("Library.loadPage", () => {
   const smbc = { key: "a", subscriptionID: "s", title: "A", dateMs: 1, enclosures: [], firstSeenAtMs: 0, link: "https://www.smbc-comics.com/comic/a" };
   const bonus = [{ url: "https://www.smbc-comics.com/comics/aafter.webp" }];
 
-  it("fetches an SMBC article's bonus once and keeps it", async () => {
+  it("reads an article's page once and keeps what it adds", async () => {
     const library = new Library(await openLibraryDB("library-bonus-1"));
     await library.db.put("articles", smbc);
     await library.reload();
     const links: string[] = [];
-    const fetchImages = async (_site: unknown, link: string) => {
-      links.push(link);
-      return { images: bonus, hidden: true };
+    const contexts: PageContext[] = [];
+    const load = async (article: Article, context: PageContext) => {
+      links.push(article.link!);
+      contexts.push(context);
+      return { bonusImages: bonus, extractedHTML: "<p>Page</p>" };
     };
-    await Promise.all([library.loadBonusImages("a", fetchImages), library.loadBonusImages("a", fetchImages)]);
-    await library.loadBonusImages("a", fetchImages);
+    await Promise.all([library.loadPage("a", load, 5), library.loadPage("a", load, 5)]);
+    await library.loadPage("a", load, 6);
     expect(links).toEqual(["https://www.smbc-comics.com/comic/a"]);
-    expect(library.articles[0]?.bonusImages).toEqual(bonus);
-    expect((await library.db.get("articles", "a"))?.bonusImages).toEqual(bonus);
+    expect(contexts[0]?.site?.name).toBe("SMBC");
+    expect(contexts[0]?.recent.map((a) => a.key)).toEqual(["a"]);
+    const kept = { bonusImages: bonus, extractedHTML: "<p>Page</p>", pageLoadedAtMs: 5 };
+    expect(library.articles[0]).toMatchObject(kept);
+    expect(await library.db.get("articles", "a")).toMatchObject(kept);
   });
 
-  it("skips other sites, and tries again after a failure", async () => {
+  it("keeps nothing when the page isn't needed, and tries again after a failure", async () => {
     const library = new Library(await openLibraryDB("library-bonus-2"));
     await library.db.put("articles", smbc);
     await library.db.put("articles", { ...smbc, key: "b", link: "https://xkcd.com/1/" });
     await library.reload();
     let calls = 0;
-    await library.loadBonusImages("b", async () => (calls++, { images: bonus, hidden: true }));
-    await library.loadBonusImages("a", async () => (calls++, Promise.reject(new Error("offline"))));
-    await library.loadBonusImages("a", async () => (calls++, { images: [], hidden: false }));
-    expect(calls).toBe(2);
-    expect((await library.db.get("articles", "a"))).toMatchObject({ bonusImages: [], bonusVisible: true });
+    await library.loadPage("b", async () => (calls++, undefined));
+    await library.loadPage("a", async () => (calls++, Promise.reject(new Error("offline"))));
+    await library.loadPage("a", async () => (calls++, { bonusImages: [], bonusVisible: true }), 7);
+    expect(calls).toBe(3);
+    expect(await library.db.get("articles", "b")).not.toHaveProperty("pageLoadedAtMs");
+    expect(await library.db.get("articles", "a")).toMatchObject({ bonusImages: [], bonusVisible: true, pageLoadedAtMs: 7 });
   });
 });

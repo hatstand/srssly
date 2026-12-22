@@ -88,6 +88,8 @@ export async function upsertArticles(db: DB, subscriptionID: string, feed: Parse
       // Fetched from the article's page, not the feed.
       ...(old?.bonusImages ? { bonusImages: old.bonusImages } : {}),
       ...(old?.bonusVisible ? { bonusVisible: old.bonusVisible } : {}),
+      ...(old?.extractedHTML ? { extractedHTML: old.extractedHTML } : {}),
+      ...(old?.pageLoadedAtMs ? { pageLoadedAtMs: old.pageLoadedAtMs } : {}),
     };
     await tx.store.put(article);
   }
