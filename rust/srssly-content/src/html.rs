@@ -12,6 +12,12 @@ pub struct ImageRef {
     pub title: Option<String>,
 }
 
+/// The element's text with runs of whitespace collapsed to one space and
+/// the ends trimmed, as SwiftSoup's `text()`.
+pub(crate) fn text(node: &NodeRef) -> String {
+    node.text().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A trimmed, non-empty attribute.
 pub(crate) fn attr(node: &NodeRef, name: &str) -> Option<String> {
     let value = node.attr(name)?;
