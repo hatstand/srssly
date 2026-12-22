@@ -2126,9 +2126,11 @@ name = "srssly-keys-ffi"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "srssly-content",
  "srssly-keys",
  "thiserror",
  "uniffi",
+ "url",
  "zeroize",
 ]
 
