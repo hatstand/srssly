@@ -109,6 +109,31 @@ pub fn images(html: &str, base: Option<&Url>) -> Vec<ImageRef> {
     result
 }
 
+/// The images on a page that `selector` matches, in page order, with
+/// relative URLs resolved: what site scripts ask for, such as SMBC's
+/// red-button bonus panel that its feed leaves out. A bad selector matches
+/// nothing.
+pub fn matching_images(html: &str, page_url: &Url, selector: &str) -> Vec<ImageRef> {
+    let doc = Document::from(html);
+    let Some(matched) = doc.try_select(selector) else {
+        return Vec::new();
+    };
+    let mut result: Vec<ImageRef> = Vec::new();
+    for img in matched.nodes().iter().filter(|n| n.has_name("img")) {
+        let Some(url) = image_url(img, Some(page_url)) else {
+            continue;
+        };
+        if !result.iter().any(|i| i.url == url) {
+            result.push(ImageRef {
+                url,
+                alt: attr(img, "alt"),
+                title: attr(img, "title"),
+            });
+        }
+    }
+    result
+}
+
 /// FeedBurner and similar services append tracking images to every item.
 fn is_tracker(url: &Url) -> bool {
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
@@ -176,6 +201,25 @@ mod tests {
         let found = images(html, Some(&base()));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title.as_deref(), Some("Hover"));
+    }
+
+    #[test]
+    fn finds_the_images_a_selector_matches() {
+        let page = r#"<img id="cc-comic" src="/comics/a.png" title="Hover text">
+            <div id="aftercomic"><img src="https://www.smbc-comics.com/comics/after.png"><img src="/comics/a.png"></div>
+            <div id="cc-comic"><span>not an image</span></div><img src="/other.png">"#;
+        let page_url = Url::parse("https://www.smbc-comics.com/comic/a").unwrap();
+        let found = matching_images(page, &page_url, "#cc-comic, #aftercomic img");
+        let urls: Vec<_> = found.iter().map(|i| i.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://www.smbc-comics.com/comics/a.png",
+                "https://www.smbc-comics.com/comics/after.png"
+            ]
+        );
+        assert_eq!(found[0].title.as_deref(), Some("Hover text"));
+        assert!(matching_images(page, &page_url, "#[").is_empty());
     }
 
     #[test]
