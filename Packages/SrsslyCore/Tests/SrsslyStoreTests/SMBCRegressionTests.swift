@@ -7,7 +7,7 @@ import Testing
 /// The bonus panel never showed because SMBC sends its pages with HTTP 500.
 /// These run the real saved pages through each step.
 @Suite struct SMBCRegressionTests {
-    let rule = SiteRules.builtIn.first { $0.name == "SMBC" }!
+    let site = SiteScripts.bundled.site(article: URL(string: "https://www.smbc-comics.com/"), feed: nil)!
 
     @Test(arguments: SMBCFixtures.comics)
     func fetcherReadsTheRealPageDespiteThe500(comic: String) async throws {
@@ -18,15 +18,15 @@ import Testing
         await #expect(throws: ResourceFetchError.http(status: 500)) {
             _ = try await fetcher.fetch(url, allowsCellular: false)
         }
-        let page = try await fetcher.fetch(url, allowsCellular: false, acceptsErrorStatus: rule.pagesHaveErrorStatus)
+        let page = try await fetcher.fetch(url, allowsCellular: false, acceptsErrorStatus: site.pagesHaveErrorStatus)
         #expect(page.data == (try SMBCFixtures.data(comic, "html")))
     }
 
     @Test(arguments: SMBCFixtures.comics)
     func realPageHasTheComicHoverTextAndBonusPanel(comic: String) throws {
-        let images = SiteRules.pageImages(
-            try SMBCFixtures.page(comic), pageURL: SMBCFixtures.pageURL(comic), selectors: rule.pageImageSelectors
-        )
+        let images = SiteScripts.bundled.pageExtras(
+            site: site.name, html: try SMBCFixtures.page(comic), pageURL: SMBCFixtures.pageURL(comic)
+        ).images
         #expect(images.count == 2)
         #expect(images.first?.title?.isEmpty == false, "hover text")
         #expect(images.last?.url.lastPathComponent.hasSuffix("after.webp") == true, "bonus panel")
@@ -40,10 +40,11 @@ import Testing
     @Test(arguments: SMBCFixtures.comics)
     func readerShowsTheRealBonusPanelBehindTheRedButton(comic: String) throws {
         let link = SMBCFixtures.pageURL(comic)
-        let extras = SiteRules.pageImages(try SMBCFixtures.page(comic), pageURL: link, selectors: rule.pageImageSelectors)
+        let page = SiteScripts.bundled.pageExtras(site: site.name, html: try SMBCFixtures.page(comic), pageURL: link)
+        let extras = page.images
         let item = ReaderDocument.Item(
             title: comic, byline: "", link: link, html: try SMBCFixtures.item(comic).summaryHTML,
-            extraImages: extras, showsImageTitles: rule.showsImageTitles, hidesExtraImages: rule.hidesExtraImages
+            extraImages: extras, showsImageTitles: site.showsImageTitles, hidesExtraImages: page.hidden
         )
         let doc = try SwiftSoup.parse(ReaderDocument.feedContent(item, cached: { _ in nil }))
         let bonus = try doc.select("details.srssly-bonus figure img")

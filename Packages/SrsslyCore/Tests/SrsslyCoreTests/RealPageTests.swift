@@ -29,7 +29,7 @@ import Testing
         // Two news posts are a line or two ("So, nothing matters?", a store
         // drop); the rest have text.
         #expect(news.filter { ArticleExtractor.isPicturePost(feedHTML: $0.contentHTML ?? $0.summaryHTML) }.count == 2)
-        #expect(SiteRules.rule(article: comics[0].link, feed: nil)?.cacheMode == .extractedArticle)
+        #expect(SiteScripts.bundled.site(article: comics[0].link, feed: nil)?.cacheMode == .extractedArticle)
     }
 
     @Test func theOatmealPostGivesItsStripWithoutThumbnails() throws {

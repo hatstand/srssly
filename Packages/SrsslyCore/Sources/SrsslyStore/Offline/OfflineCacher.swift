@@ -100,10 +100,9 @@ public actor OfflineCacher: ModelActor {
         var feedHTML: String?
         /// The item's image enclosures (e.g. a Cyanide & Happiness comic).
         var imageEnclosures: [URL] = []
-        /// Page images to fetch beyond the feed's, from a site rule.
-        var pageImageSelectors: [String] = []
-        /// The site sends real pages with an error status; see `SiteRule`.
-        var pageHasErrorStatus = false
+        /// The article's site script, whose page hook (SMBC's bonus panel)
+        /// means the page is read even when the feed's content is enough.
+        var site: SiteInfo?
     }
 
     struct JobResult: Sendable {
@@ -111,6 +110,7 @@ public actor OfflineCacher: ModelActor {
         var pageFile: String?
         var resources: [String] = []
         var extraImages: [ImageReference] = []
+        var extraImagesHidden = false
         var bytes = 0
         var error: String?
         var networkUnavailable = false
@@ -181,15 +181,14 @@ public actor OfflineCacher: ModelActor {
             // Articles whose subscription was removed are left alone.
             guard let sub = subscriptions[article.subscriptionID] else { return nil }
             let detectedMode = detected[article.subscriptionID].flatMap { $0 } ?? .feedContent
-            let rule = SiteRules.rule(article: article.link, feed: sub.feed)
+            let site = SiteScripts.bundled.site(article: article.link, feed: sub.feed)
             return Job(
                 key: article.key,
-                mode: CacheModeDetector.effectiveMode(sub.mode, siteRule: rule?.cacheMode, detected: detectedMode),
+                mode: CacheModeDetector.effectiveMode(sub.mode, siteRule: site?.cacheMode, detected: detectedMode),
                 link: article.link,
                 feedHTML: article.contentHTML ?? article.summaryHTML,
                 imageEnclosures: article.imageEnclosures,
-                pageImageSelectors: rule?.pageImageSelectors ?? [],
-                pageHasErrorStatus: rule?.pagesHaveErrorStatus ?? false
+                site: site
             )
         }
     }
@@ -202,10 +201,12 @@ public actor OfflineCacher: ModelActor {
         var result = JobResult(key: job.key)
         var urls: [URL] = []
 
-        let needsPage = job.mode == .fullPage || job.mode == .extractedArticle || !job.pageImageSelectors.isEmpty
+        let readsPage = job.site?.readsPage ?? false
+        let acceptsErrorStatus = job.site?.pagesHaveErrorStatus ?? false
+        let needsPage = job.mode == .fullPage || job.mode == .extractedArticle || readsPage
         if needsPage, let link = job.link {
             do throws(ResourceFetchError) {
-                let page = try await fetcher.fetch(link, allowsCellular: allowsCellular, acceptsErrorStatus: job.pageHasErrorStatus)
+                let page = try await fetcher.fetch(link, allowsCellular: allowsCellular, acceptsErrorStatus: acceptsErrorStatus)
                 let html = String(decoding: page.data, as: UTF8.self)
                 var saveWholePage = job.mode == .fullPage
                 if job.mode == .extractedArticle {
@@ -228,10 +229,14 @@ public actor OfflineCacher: ModelActor {
                     let resources = HTMLResources.scan(html, baseURL: page.finalURL)
                     urls += resources.stylesheets + resources.images.map(\.url)
                 }
-                result.extraImages = SiteRules.pageImages(html, pageURL: page.finalURL, selectors: job.pageImageSelectors)
-                if job.pageHasErrorStatus, result.extraImages.isEmpty {
+                if let site = job.site, readsPage {
+                    let extras = SiteScripts.bundled.pageExtras(site: site.name, html: html, pageURL: page.finalURL)
+                    result.extraImages = extras.images
+                    result.extraImagesHidden = extras.hidden
+                }
+                if acceptsErrorStatus, readsPage, result.extraImages.isEmpty {
                     // Not the page we expected (a real outage, say): retry later.
-                    result.error = "No images matching the site rule on \(page.finalURL.absoluteString)"
+                    result.error = "No images from the site script on \(page.finalURL.absoluteString)"
                     return result
                 }
                 urls += result.extraImages.map(\.url)
@@ -286,6 +291,7 @@ public actor OfflineCacher: ModelActor {
             article.offlineResources = result.resources
             article.offlineBytes = result.bytes
             article.extraImages = result.extraImages
+            article.extraImagesHidden = result.extraImagesHidden
             summary.cached += 1
             summary.bytes += result.bytes
         }

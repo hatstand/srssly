@@ -164,14 +164,14 @@ struct ArticleReaderView: View {
 
         let cache = offlineCacher?.cache
         let savedPage = article.offlinePageFile.flatMap { cache?.page(named: $0) }
-        let rule = SiteRules.rule(article: link, feed: subscription?.feedURL)
+        let site = SiteScripts.bundled.site(article: link, feed: subscription?.feedURL)
         let item = ReaderDocument.Item(article: article, subscription: subscription)
         let enclosures = ReaderDocument.enclosuresToShow(article.imageEnclosures, feedHTML: item.html, base: link)
         let picturesFirst = ArticleExtractor.isPicturePost(feedHTML: item.html)
         let wantsPage = subscription?.cacheMode != .feedContent && enclosures.isEmpty
             && !CacheModeDetector.hasContent(ParsedItem(link: link, contentHTML: item.html))
         let extracts = CacheModeDetector.effectiveMode(
-            subscription?.cacheMode ?? .automatic, siteRule: rule?.cacheMode, detected: .extractedArticle
+            subscription?.cacheMode ?? .automatic, siteRule: site?.cacheMode, detected: .extractedArticle
         ) != .fullPage
         return await Task.detached(priority: .userInitiated) {
             let lookup: ReaderDocument.CacheLookup = { url in

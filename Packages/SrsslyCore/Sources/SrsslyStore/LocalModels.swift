@@ -39,9 +39,13 @@ public final class Article {
     /// article uses. Files can be shared between articles.
     public var offlineResources: [String] = []
     public var offlineBytes: Int = 0
-    /// Images a site rule found on the page that the feed leaves out (e.g.
+    /// Images a site script found on the page that the feed leaves out (e.g.
     /// SMBC's bonus panel), as JSON `[ImageReference]`. Use `extraImages`.
     public var extraImagesData: Data?
+    /// Whether the site script hides those images behind a button. True by
+    /// default because, before site scripts, only SMBC's (hidden) bonus
+    /// panel was ever stored.
+    public var extraImagesHidden: Bool = true
 
     /// Images to show after the feed's content, with their hover text.
     public var extraImages: [ImageReference] {
