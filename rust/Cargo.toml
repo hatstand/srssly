@@ -1,3 +1,11 @@
 [workspace]
 resolver = "3"
 members = ["srssly-content", "srssly-content-wasm", "srssly-ffi", "srssly-keys", "srssly-keys-wasm", "srssly-relay", "uniffi-bindgen"]
+
+# macOS 27 refuses to load the proc macros that Rust before 1.99 strips, and
+# the build fails with "can't find crate for `zeroize_derive`". Stripping is
+# release's default, so turn it off for proc macros and build scripts. They
+# only run during the build; nothing here ships.
+# https://github.com/rust-lang/rust/issues/157750
+[profile.release.build-override]
+strip = false
