@@ -10,6 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Xcode Cloud builds on the newest macOS, which can break the Rust build
+  # while the macos-26 jobs below still pass.
+  rust-macos-27:
+    name: Rust library on macOS 27
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers
+      - run: ./scripts/build-rust-ios.sh
+
   core:
     name: SrsslyCore tests
     runs-on: macos-26
