@@ -3,6 +3,7 @@ import type { Library } from "../store/library";
 import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
 import { Reader } from "./Reader";
+import { RemoveFeed } from "./RemoveFeed";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { useShortcuts } from "./shortcuts";
@@ -29,6 +30,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const addField = useRef<HTMLInputElement>(null);
   const [help, setHelp] = useState(false);
+  const [removing, setRemoving] = useState<string>();
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
@@ -61,8 +63,9 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
     if (next) choose(next);
   };
   const current = selected === undefined ? undefined : library?.articles.find((a) => a.key === selected);
-  // The help dialog is modal: keys behind it do nothing.
-  useShortcuts(help ? {} : {
+  const doomed = library?.subscriptions.find((s) => s.id === removing);
+  // Dialogs are modal: keys behind them do nothing.
+  useShortcuts(help || doomed ? {} : {
     s: () => current && void library?.setState([current.key], { isStarred: !library.isStarred(current.key) }),
     m: () => current && void library?.setState([current.key], { isRead: !library.isRead(current.key) }),
     v: () => current?.link && void window.open(current.link, "_blank", "noopener,noreferrer"),
@@ -89,6 +92,13 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
         {error && <span className="failing">⚠</span>}
         {count ? <span className="count">{count}</span> : null}
       </button>
+      {target.kind === "feed" && (
+        <span className="feed-actions">
+          <button type="button" title="Remove feed" aria-label={`Remove ${label}`} onClick={() => setRemoving(target.id)}>
+            ✕
+          </button>
+        </span>
+      )}
     </li>
   );
   const add = async (event: FormEvent) => {
@@ -159,6 +169,16 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
           Sign out
         </button>
       </nav>
+      {doomed && (
+        <RemoveFeed
+          name={doomed.title || doomed.feedURL}
+          onRemove={() => {
+            if (sameSource(source, { kind: "feed", id: doomed.id })) choose({ kind: "unread" });
+            void onRemove(doomed.id);
+          }}
+          onClose={() => setRemoving(undefined)}
+        />
+      )}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {library && (
         <ArticleList
@@ -167,14 +187,6 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
           articles={articles}
           selected={selected}
           onSelect={open}
-          onUnsubscribe={
-            source.kind === "feed"
-              ? () => {
-                  choose({ kind: "unread" });
-                  void onRemove(source.id);
-                }
-              : undefined
-          }
         />
       )}
       {library && <Reader library={library} articleKey={selected} />}
