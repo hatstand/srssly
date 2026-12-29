@@ -43,6 +43,11 @@ const UNLIKELY: &[&str] = &[
     "subscribe",
     "signup",
     "promo",
+    // Bios below the article, which can outscore a short one.
+    "about-author",
+    "about-the-author",
+    "author-bio",
+    "author-box",
 ];
 /// Words that save an unlikely-looking element ("main-header-content").
 const MAYBE: &[&str] = &[

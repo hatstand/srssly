@@ -63,6 +63,25 @@ describe("Library.loadPage", () => {
     expect(await library.db.get("articles", "a")).toMatchObject(kept);
   });
 
+  it("reads a page again when an older extractor read it", async () => {
+    const library = new Library(await openLibraryDB("library-extractor"));
+    const old = { ...smbc, link: "https://www.phoronix.com/news/a", extractedHTML: "<p>Bio</p>", pageLoadedAtMs: 1 };
+    await library.db.put("articles", old);
+    await library.db.put("articles", { ...old, key: "b" });
+    await library.reload();
+    let calls = 0;
+    const load = async () => (calls++, { extractedHTML: "<p>Article</p>" });
+    await library.loadPage("a", load);
+    await library.loadPage("a", load);
+    expect(calls).toBe(1);
+    expect((await library.db.get("articles", "a"))?.extractedHTML).toBe("<p>Article</p>");
+    await library.loadPage("b", async () => Promise.reject(new Error("offline")));
+    expect(library.articles.find((a) => a.key === "b")?.extractedHTML).toBe("<p>Bio</p>");
+    await library.loadPage("b", async () => ({}));
+    expect(library.articles.find((a) => a.key === "b")).not.toHaveProperty("extractedHTML");
+    expect(await library.db.get("articles", "b")).not.toHaveProperty("extractedHTML");
+  });
+
   it("keeps nothing when the page isn't needed, and tries again after a failure", async () => {
     const library = new Library(await openLibraryDB("library-bonus-2"));
     await library.db.put("articles", smbc);
