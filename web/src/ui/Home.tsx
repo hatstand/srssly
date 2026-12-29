@@ -16,13 +16,15 @@ interface Props {
   /** Subscribes to a feed or site URL; resolves to the subscription's ID. */
   onAdd: (url: string) => Promise<string>;
   onRemove: (id: string) => Promise<void>;
+  /** Points a feed at another URL; rejects, saying why, if there's no usable feed there. */
+  onChangeURL?: (id: string, url: string, signal: AbortSignal) => Promise<void>;
   /** Called when an article opens in the reader. */
   onOpenArticle?: (key: string) => void;
 }
 
 /** The signed-in app: subscriptions by folder, as the iOS app lists them, and the chosen
  *  source's articles. */
-export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArticle }: Props) {
+export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onChangeURL, onOpenArticle }: Props) {
   const [url, setURL] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string>();
@@ -179,7 +181,10 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onOpenArt
         <EditFeed
           subscription={edited}
           folders={[...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b))}
-          onSave={(edit) => void library.editSubscription(edited.id, edit)}
+          onSave={async ({ url, ...edit }, signal) => {
+            if (url !== undefined) await onChangeURL?.(edited.id, url, signal);
+            await library.editSubscription(edited.id, edit);
+          }}
           onClose={() => setEditing(undefined)}
         />
       )}

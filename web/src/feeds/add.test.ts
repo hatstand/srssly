@@ -4,7 +4,7 @@ import { canonicalKey, subscriptionID } from "../core/feedURL";
 import type { SignedHeaders } from "../keys";
 import { RelayClient } from "../relay/client";
 import { openLibraryDB } from "../store/db";
-import { addSubscription } from "./add";
+import { addSubscription, changeFeedURL } from "./add";
 import { discoverFeeds } from "./parse";
 
 const signer = {
@@ -74,6 +74,35 @@ describe("addSubscription after a feed's URL changed", () => {
     expect(added.id).toMatch(/^[0-9a-f-]{36}$/);
     expect((await db.get("subscriptions", id))?.feedURL).toBe("https://elsewhere.test/feed");
     expect(await db.count("subscriptions")).toBe(2);
+  });
+});
+
+describe("changeFeedURL", () => {
+  const sub = { id: "s", feedURL: "https://old.test/rss", title: "Mine", folder: "News", sortKey: "n", cacheMode: "automatic", addedAtMs: 0, modifiedAtMs: 0 };
+  async function library() {
+    const db = await openLibraryDB(`add-${++n}`);
+    await db.put("subscriptions", sub);
+    await db.put("fetchState", { subscriptionID: "s", url: sub.feedURL, lastFetchedAtMs: 1, etag: '"old"', lastError: "HTTP 404" });
+    return db;
+  }
+
+  it("follows the URL to its feed, keeping the ID, name and folder", async () => {
+    const db = await library();
+    await changeFeedURL(db, relay, "s", " example.com ", undefined, 50);
+    expect(await db.getAll("subscriptions")).toEqual([{ ...sub, feedURL: "https://example.com/feed.xml", siteURL: "https://example.com/", modifiedAtMs: 50 }]);
+    expect(await db.get("fetchState", "s")).toEqual({ subscriptionID: "s", url: "https://example.com/feed.xml", lastFetchedAtMs: 50 });
+    expect((await db.getAllFromIndex("articles", "bySubscription", "s")).map((a) => a.title)).toEqual(["One"]);
+  });
+
+  it("changes nothing for a URL with no feed, one already subscribed to, or once aborted", async () => {
+    const db = await library();
+    const other = { ...sub, id: "o", feedURL: "http://www.example.com/feed.xml", title: "Other" };
+    await expect(changeFeedURL(db, relay, "s", "https://example.com/gone")).rejects.toThrow("HTTP 404");
+    await expect(changeFeedURL(db, relay, "s", "example.com", AbortSignal.abort())).rejects.toThrow();
+    await db.put("subscriptions", other);
+    await expect(changeFeedURL(db, relay, "s", "example.com")).rejects.toThrow("already subscribed to that feed, as Other");
+    expect(await db.getAll("subscriptions")).toEqual([other, sub]);
+    expect((await db.get("fetchState", "s"))?.etag).toBe('"old"');
   });
 });
 
