@@ -15,7 +15,7 @@ const render = (library: Partial<Library>) =>
 describe("Home", () => {
   it("lists subscriptions under their folders, falling back to the feed URL", () => {
     const html = render({ loaded: true, sync: { state: "idle" }, subscriptions: [sub("a", "xkcd", "Comics"), sub("b", ""), sub("c", "SMBC", "Comics")] });
-    expect(html).toMatch(/<h2>Comics<\/h2><ul><li><button[^>]*><span[^>]*>xkcd<\/span><\/button><\/li><li><button[^>]*><span[^>]*>SMBC/);
+    expect(html).toMatch(/<h2>Comics<\/h2><ul><li><button[^>]*><span[^>]*>xkcd<\/span><\/button>.*?<\/li><li><button[^>]*><span[^>]*>SMBC/);
     expect(html).toContain("https://b.test/feed");
     // A bare domain must get past the browser's own form check.
     expect(html).toMatch(/<input type="text" inputMode="url"/);

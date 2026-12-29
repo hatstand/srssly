@@ -138,6 +138,32 @@ button:disabled {
 .source .failing {
   color: var(--accent);
 }
+.sidebar li {
+  display: flex;
+}
+.sidebar li .source {
+  flex: 1;
+  min-width: 0;
+}
+/* Kept out of the way until the row is pointed at, reached by keyboard or selected (which is
+   how a touch screen gets to them). */
+.feed-actions {
+  display: none;
+}
+.sidebar li:is(:hover, :focus-within) .feed-actions,
+.source.selected + .feed-actions {
+  display: flex;
+}
+.source.selected + .feed-actions {
+  background: var(--selected);
+}
+.feed-actions button {
+  padding: 0 0.45rem;
+  color: var(--muted);
+}
+.feed-actions button:hover {
+  color: var(--accent);
+}
 @media (max-width: 760px) {
   .app {
     grid-template-columns: 1fr;
@@ -325,4 +351,38 @@ button:disabled {
   font: inherit;
   font-size: 0.9em;
   color: var(--muted);
+}
+.modal {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: inherit;
+  padding: 1rem 1.25rem;
+  width: min(24rem, calc(100vw - 2rem));
+}
+.modal:modal,
+.modal::backdrop {
+  overscroll-behavior: contain;
+}
+.modal::backdrop {
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.35);
+}
+.modal h1 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+.modal h1,
+.modal p {
+  overflow-wrap: anywhere;
+}
+.modal .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.modal .primary {
+  color: var(--accent);
+  font-weight: 600;
 }
