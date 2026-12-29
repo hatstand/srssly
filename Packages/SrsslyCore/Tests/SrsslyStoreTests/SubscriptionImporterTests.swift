@@ -50,6 +50,15 @@ import Testing
         #expect(sub.title == "")
     }
 
+    @Test func addsTheURLAFeedUsedToHaveAsAFeedOfItsOwn() throws {
+        let moved = try #require(try SubscriptionImporter.add(typed: "a.test/feed", to: context))
+        moved.updateFeedURL(URL(string: "https://b.test/feed")!)
+        #expect(try SubscriptionImporter.add(typed: "b.test/feed", to: context) == nil)
+        let added = try #require(try SubscriptionImporter.add(typed: "a.test/feed", to: context))
+        #expect(added.id != moved.id)
+        #expect(Set(try subscriptions().map(\.feedURLString)) == ["https://a.test/feed", "https://b.test/feed"])
+    }
+
     @Test func filesTypedURLInFolder() throws {
         let sub = try #require(try SubscriptionImporter.add(typed: "a.test/feed", folder: "Comics", to: context))
         #expect(sub.folder == "Comics")

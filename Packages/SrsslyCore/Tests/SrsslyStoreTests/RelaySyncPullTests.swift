@@ -18,9 +18,9 @@ struct RelaySyncPullTests {
         relay.put(id: FakeSealer.id(record.name), body: Data([keyring]) + (try record.encoded()))
     }
 
-    func subscription(title: String, folder: String? = nil) -> RelayRecord {
+    func subscription(title: String, folder: String? = nil, url: String = "https://a.test/feed") -> RelayRecord {
         RelayRecord(.subscription(subID, SubscriptionFields(
-            feedURL: "https://a.test/feed", siteURL: nil, title: title, folder: folder,
+            feedURL: url, siteURL: nil, title: title, folder: folder,
             sortKey: "n", cacheMode: "automatic", addedAt: Date(timeIntervalSince1970: 1)
         )), modifiedAt: .now)
     }
@@ -57,6 +57,33 @@ struct RelaySyncPullTests {
         try await sync.pull()
         #expect(try localSubscriptions().first?.title == "A")
         #expect(await sync.state.setAside.isEmpty)
+    }
+
+    @Test func aURLChangedElsewhereIsFetchedAfresh() async throws {
+        relay.put(id: RelaySync.keyringID, body: Data([1]))
+        try putRemote(subscription(title: "A"))
+        let sync = makeSync()
+        try await sync.pull()
+
+        let setup = ModelContext(container)
+        let fetched = FeedFetchState(subscriptionID: subID)
+        (fetched.etag, fetched.lastModified, fetched.contentHash, fetched.lastAttemptAt) = ("e", "m", "h", .now)
+        setup.insert(fetched)
+        try setup.save()
+        func state() throws -> FeedFetchState {
+            try #require(try ModelContext(container).fetch(FetchDescriptor<FeedFetchState>()).first)
+        }
+
+        // A new title leaves what's known of the feed alone.
+        try putRemote(subscription(title: "B"))
+        try await sync.pull()
+        #expect(try state().etag == "e")
+
+        try putRemote(subscription(title: "B", url: "https://b.test/feed"))
+        try await sync.pull()
+        #expect(try localSubscriptions().first?.feedURLString == "https://b.test/feed")
+        let reset = try state()
+        #expect(reset.etag == nil && reset.lastModified == nil && reset.contentHash == nil && reset.lastAttemptAt == nil)
     }
 
     @Test func aResetFetchesEverythingAndKeepsLocalEdits() async throws {
