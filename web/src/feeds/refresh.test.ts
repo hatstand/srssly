@@ -49,13 +49,13 @@ describe("refreshDue", () => {
     expect(await db.get("subscriptions", sub.id)).toEqual({
       ...sub, title: "Example", siteURL: "https://example.com/", feedURL: "https://example.com/rss", modifiedAtMs: now,
     });
-    expect(await db.get("fetchState", sub.id)).toEqual({ subscriptionID: sub.id, lastFetchedAtMs: now, etag: '"e1"' });
+    expect(await db.get("fetchState", sub.id)).toEqual({ subscriptionID: sub.id, url: "https://example.com/rss", lastFetchedAtMs: now, etag: '"e1"' });
   });
 
   it("waits 15 minutes between fetches, sends validators, and keeps errors", async () => {
     const db = await openLibraryDB(`refresh-${++n}`);
     await db.put("subscriptions", { ...sub, title: "Mine" });
-    await db.put("fetchState", { subscriptionID: sub.id, lastFetchedAtMs: now, etag: '"e1"' });
+    await db.put("fetchState", { subscriptionID: sub.id, url: sub.feedURL, lastFetchedAtMs: now, etag: '"e1"' });
     const seen: (string | null)[] = [];
     const { fetched, client } = relay((_, request) => {
       seen.push(request.headers.get("If-None-Match"));
@@ -71,6 +71,34 @@ describe("refreshDue", () => {
     await refreshDue(db, failing, now + 3 * REFRESH_INTERVAL_MS);
     expect(await db.get("fetchState", sub.id)).toMatchObject({ lastError: "HTTP 500", etag: '"e1"' });
     expect((await db.get("subscriptions", sub.id))?.title).toBe("Mine");
+  });
+
+  it("fetches a feed at once, without the old validators, when its URL changed", async () => {
+    const db = await openLibraryDB(`refresh-${++n}`);
+    await db.put("subscriptions", { ...sub, feedURL: "https://new.test/rss" });
+    await db.put("fetchState", { subscriptionID: sub.id, url: sub.feedURL, lastFetchedAtMs: now, etag: '"e1"' });
+    const seen: (string | null)[] = [];
+    const { fetched, client } = relay((_, request) => {
+      seen.push(request.headers.get("If-None-Match"));
+      return upstream(500, "oops");
+    });
+    await refreshDue(db, client, now + 1);
+    expect([fetched, seen]).toEqual([["https://new.test/rss"], [null]]);
+    // The failure is the new URL's, so it waits its turn.
+    expect(await db.get("fetchState", sub.id)).toEqual({ subscriptionID: sub.id, url: "https://new.test/rss", lastFetchedAtMs: now + 1, lastError: "HTTP 500" });
+    await refreshDue(db, client, now + 2);
+    expect(fetched).toHaveLength(1);
+  });
+
+  it("doesn't undo a URL change made while the old URL was being fetched", async () => {
+    const db = await openLibraryDB(`refresh-${++n}`);
+    await db.put("subscriptions", sub);
+    const client = new RelayClient("https://relay.test", signer, async () => {
+      await db.put("subscriptions", { ...sub, feedURL: "https://new.test/rss" });
+      return upstream(200, rss(""), { "Srssly-Permanent-Url": "https://example.com/rss" });
+    });
+    await refreshDue(db, client, now);
+    expect((await db.get("subscriptions", sub.id))?.feedURL).toBe("https://new.test/rss");
   });
 
   it("keeps bonus images from the page when the item is stored again", async () => {

@@ -12,9 +12,12 @@ export const REFRESH_INTERVAL_MS = 15 * 60_000;
 /** Fetches due feeds, six at a time. Each feed's failure is kept in its fetch state. */
 export async function refreshDue(db: DB, relay: RelayClient, nowMs = Date.now()): Promise<void> {
   const states = new Map((await db.getAll("fetchState")).map((s) => [s.subscriptionID, s]));
-  const due = (await db.getAll("subscriptions")).filter(
-    (sub) => nowMs - (states.get(sub.id)?.lastFetchedAtMs ?? 0) >= REFRESH_INTERVAL_MS,
-  );
+  const due = (await db.getAll("subscriptions")).filter((sub) => {
+    // A feed whose URL was changed, here or on another device, starts afresh: the old
+    // URL's validators could have the new one answer 304 forever.
+    if (states.get(sub.id)?.url !== sub.feedURL) states.delete(sub.id);
+    return nowMs - (states.get(sub.id)?.lastFetchedAtMs ?? 0) >= REFRESH_INTERVAL_MS;
+  });
   const worker = async () => {
     for (let sub = due.shift(); sub; sub = due.shift()) await refreshFeed(db, relay, sub, states.get(sub.id), nowMs);
   };
@@ -22,7 +25,7 @@ export async function refreshDue(db: DB, relay: RelayClient, nowMs = Date.now())
 }
 
 async function refreshFeed(db: DB, relay: RelayClient, sub: Subscription, prior: FetchState | undefined, nowMs: number): Promise<void> {
-  const state: FetchState = { ...prior, subscriptionID: sub.id, lastFetchedAtMs: nowMs };
+  const state: FetchState = { ...prior, subscriptionID: sub.id, url: sub.feedURL, lastFetchedAtMs: nowMs };
   try {
     const result = await fetchViaRelay(relay, sub.feedURL, {
       ...(prior?.etag ? { etag: prior.etag } : {}),
@@ -34,7 +37,8 @@ async function refreshFeed(db: DB, relay: RelayClient, sub: Subscription, prior:
     Object.assign(state, result.validators);
     if (result.status === "ok") {
       const feed = parseFeed(result.text, result.finalURL);
-      await updateSubscription(db, sub.id, feed, result.permanentURL, nowMs);
+      await updateSubscription(db, sub, feed, result.permanentURL, nowMs);
+      state.url = result.permanentURL ?? sub.feedURL;
       await upsertArticles(db, sub.id, feed, nowMs);
     }
   } catch (error) {
@@ -45,10 +49,11 @@ async function refreshFeed(db: DB, relay: RelayClient, sub: Subscription, prior:
 
 /** Fills an empty title or site URL from the feed, and follows a permanent move. Synced,
  *  so other devices get them too. */
-async function updateSubscription(db: DB, id: string, feed: ParsedFeed, movedTo: string | undefined, nowMs: number) {
+async function updateSubscription(db: DB, fetched: Subscription, feed: ParsedFeed, movedTo: string | undefined, nowMs: number) {
   const tx = db.transaction("subscriptions", "readwrite");
-  const sub = await tx.store.get(id);
-  if (sub === undefined) return tx.done;
+  const sub = await tx.store.get(fetched.id);
+  // Gone, or given another URL while the old one was being fetched.
+  if (sub === undefined || sub.feedURL !== fetched.feedURL) return tx.done;
   const next = { ...sub };
   if (!sub.title && feed.title) next.title = feed.title;
   if (sub.siteURL === undefined && feed.siteURL) next.siteURL = feed.siteURL;

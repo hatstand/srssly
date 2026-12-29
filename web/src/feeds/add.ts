@@ -1,4 +1,4 @@
-import { subscriptionID } from "../core/feedURL";
+import { canonicalKey, subscriptionID } from "../core/feedURL";
 import { keyBetween } from "../core/sortKey";
 import type { RelayClient } from "../relay/client";
 import type { DB } from "../store/db";
@@ -28,10 +28,13 @@ async function fetchFeed(relay: RelayClient, url: string): Promise<{ feedURL: st
 export async function addSubscription(db: DB, relay: RelayClient, input: string, folder?: string, nowMs = Date.now()): Promise<Subscription> {
   const url = /^[a-z][a-z0-9+.-]*:/i.test(input.trim()) ? input.trim() : `https://${input.trim()}`;
   const { feedURL, feed, result } = await fetchFeed(relay, url);
-  const id = await subscriptionID(feedURL);
-  const existing = await db.get("subscriptions", id);
+  const subs = await db.getAll("subscriptions");
+  const existing = subs.find((s) => canonicalKey(s.feedURL) === canonicalKey(feedURL));
   if (existing) return existing;
-  const last = (await db.getAll("subscriptions")).map((s) => s.sortKey).sort().at(-1);
+  let id = await subscriptionID(feedURL);
+  // A feed keeps its ID when its URL changes, so the one that began here may still have it.
+  if (subs.some((s) => s.id === id)) id = crypto.randomUUID();
+  const last = subs.map((s) => s.sortKey).sort().at(-1);
   const sub: Subscription = {
     id,
     feedURL,
@@ -44,7 +47,7 @@ export async function addSubscription(db: DB, relay: RelayClient, input: string,
     ...(folder ? { folder } : {}),
   };
   await db.put("subscriptions", sub);
-  await db.put("fetchState", { subscriptionID: id, lastFetchedAtMs: nowMs, ...result.validators });
+  await db.put("fetchState", { subscriptionID: id, url: feedURL, lastFetchedAtMs: nowMs, ...result.validators });
   await upsertArticles(db, id, feed, nowMs);
   return sub;
 }

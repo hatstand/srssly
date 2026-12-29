@@ -40,7 +40,7 @@ describe("addSubscription", () => {
     });
     expect(await db.get("subscriptions", sub.id)).toEqual(sub);
     expect((await db.getAllFromIndex("articles", "bySubscription", sub.id)).map((a) => a.title)).toEqual(["One"]);
-    expect(await db.get("fetchState", sub.id)).toEqual({ subscriptionID: sub.id, lastFetchedAtMs: 1000 });
+    expect(await db.get("fetchState", sub.id)).toEqual({ subscriptionID: sub.id, url: "https://example.com/feed.xml", lastFetchedAtMs: 1000 });
   });
 
   it("returns a subscription it already has, and explains failures", async () => {
@@ -49,6 +49,31 @@ describe("addSubscription", () => {
     expect(await addSubscription(db, relay, "http://www.example.com/feed.xml/", undefined, 2)).toEqual(first);
     await expect(addSubscription(db, relay, "https://example.com/about")).rejects.toThrow("doesn't point to a feed");
     await expect(addSubscription(db, relay, "https://example.com/gone")).rejects.toThrow("HTTP 404");
+  });
+});
+
+describe("addSubscription after a feed's URL changed", () => {
+  const url = "https://example.com/feed.xml";
+  const moved = async (feedURL: string, id: string) => {
+    const db = await openLibraryDB(`add-${++n}`);
+    await db.put("subscriptions", { id, feedURL, title: "Moved", sortKey: "n", cacheMode: "automatic", addedAtMs: 0, modifiedAtMs: 0 });
+    return db;
+  };
+
+  it("finds the feed by the URL it has now", async () => {
+    const db = await moved(url, "6f1c2d3e-0000-4000-8000-000000000001");
+    expect((await addSubscription(db, relay, url)).title).toBe("Moved");
+    expect(await db.count("subscriptions")).toBe(1);
+  });
+
+  it("adds the URL it used to have as a feed of its own", async () => {
+    const id = await subscriptionID(url);
+    const db = await moved("https://elsewhere.test/feed", id);
+    const added = await addSubscription(db, relay, url);
+    expect(added.id).not.toBe(id);
+    expect(added.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await db.get("subscriptions", id))?.feedURL).toBe("https://elsewhere.test/feed");
+    expect(await db.count("subscriptions")).toBe(2);
   });
 });
 
