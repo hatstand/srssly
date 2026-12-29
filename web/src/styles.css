@@ -372,6 +372,28 @@ button:disabled {
   margin: 0 0 1rem;
   font-size: 1.1rem;
 }
+.modal label {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.modal input,
+.modal select {
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.modal .feed-url {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
 .modal h1,
 .modal p {
   overflow-wrap: anywhere;
