@@ -138,8 +138,10 @@ seconds. `204`.
 
 A record is `{id, version, body}`. The relay never looks inside `body`.
 
-- **Record names** are the client's own IDs: a `Subscription`'s UUIDv5, or an `ArticleState`'s
-  `<subscription UUID>:<hash prefix>`.
+- **Record names** are the client's own IDs: a `Subscription`'s UUID, or an `ArticleState`'s
+  `<subscription UUID>:<hash prefix>`. A subscription's UUID is made from its feed URL (UUIDv5)
+  when it is added, and stays the same if `feedURL` changes later. A feed added at a URL whose
+  UUID is already taken that way gets a random one.
 - **Record IDs** are `HMAC-SHA256(recordIdKey, recordName)`, 32 bytes. `recordIdKey` is 32
   random bytes made when the account is created. It is never rotated, so IDs survive rotation.
 - **The keyring** is the record whose ID is 32 zero bytes. Its plaintext holds `recordIdKey` and

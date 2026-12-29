@@ -60,6 +60,8 @@ export interface Article {
 /** Per-feed fetch bookkeeping in this browser. */
 export interface FetchState {
   subscriptionID: string;
+  /** The feed URL the rest is about. If the feed has another now, none of it applies. */
+  url?: string;
   etag?: string;
   lastModified?: string;
   lastFetchedAtMs?: number;
