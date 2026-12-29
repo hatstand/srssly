@@ -19,6 +19,7 @@ public enum SubscriptionImporter {
     public static func add(_ feeds: [OPMLFeed], to context: ModelContext) throws -> ImportSummary {
         let existing = try context.fetch(FetchDescriptor<Subscription>())
         var keys = Set(existing.map(\.canonicalKey))
+        var ids = Set(existing.map(\.id))
         var summary = ImportSummary()
         var toAdd: [OPMLFeed] = []
         for feed in feeds {
@@ -34,6 +35,9 @@ public enum SubscriptionImporter {
         for (feed, sortKey) in zip(toAdd, sortKeys) {
             let sub = Subscription(feedURL: feed.feedURL, title: feed.title, folder: feed.folder, siteURL: feed.siteURL)
             sub.sortKey = sortKey
+            // A feed keeps its ID when its URL changes, so the one that began
+            // at this URL may still have it.
+            if !ids.insert(sub.id).inserted { sub.id = UUID() }
             context.insert(sub)
             summary.added += 1
         }

@@ -62,12 +62,26 @@ extension RelaySync {
                 // Our own write, or older than what we have.
                 let seen = UInt64(local.relayVersion)
                 if seen == change.version || (!restarted && seen > change.version) { continue }
+                let oldURL = (local as? Subscription)?.feedURLString
                 local.mergeRelay(remote, version: change.version)
+                if let sub = local as? Subscription, sub.feedURLString != oldURL {
+                    try forgetLastFetch(of: sub.id, in: context)
+                }
             } else {
                 insert(remote, version: change.version, into: context)
             }
         }
         try context.save()
+    }
+
+    /// After another device changed a feed's URL: the old URL's validators
+    /// could have the new one answer 304, and the feed is due now.
+    private func forgetLastFetch(of id: UUID, in context: ModelContext) throws {
+        let states = try context.fetch(FetchDescriptor<FeedFetchState>(predicate: #Predicate { $0.subscriptionID == id }))
+        for state in states {
+            (state.etag, state.lastModified, state.contentHash) = (nil, nil, nil)
+            (state.lastAttemptAt, state.lastError, state.consecutiveFailures) = (nil, nil, 0)
+        }
     }
 
     private func insert(_ record: RelayRecord, version: UInt64, into context: ModelContext) {
