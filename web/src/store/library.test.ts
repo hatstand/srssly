@@ -38,6 +38,43 @@ describe("Library.setState", () => {
   });
 });
 
+describe("Library.editSubscription", () => {
+  const sub = { id: "s", feedURL: "https://s.test/feed", title: "Old", folder: "Comics", sortKey: "n", cacheMode: "automatic", addedAtMs: 1, modifiedAtMs: 1 };
+  async function library(name: string) {
+    const library = new Library(await openLibraryDB(name));
+    await library.db.put("subscriptions", sub);
+    await library.reload();
+    let edits = 0;
+    library.onEdit = () => edits++;
+    return { library, edits: () => edits };
+  }
+
+  it("renames and moves a feed, and tells sync", async () => {
+    const { library: lib, edits } = await library("edit-1");
+    await lib.editSubscription("s", { title: " New ", folder: " News " }, 50);
+    const expected = { ...sub, title: "New", folder: "News", modifiedAtMs: 50 };
+    expect(await lib.db.get("subscriptions", "s")).toEqual(expected);
+    expect(lib.subscriptions).toEqual([expected]);
+    expect(edits()).toBe(1);
+  });
+
+  it("leaves the folder out when there's none, and keeps the name when it's blank", async () => {
+    const { library: lib } = await library("edit-2");
+    await lib.editSubscription("s", { title: " ", folder: undefined }, 50);
+    const { folder: _, ...rest } = sub;
+    expect(await lib.db.get("subscriptions", "s")).toEqual({ ...rest, modifiedAtMs: 50 });
+    expect(lib.subscriptions[0]).not.toHaveProperty("folder");
+  });
+
+  it("does nothing when nothing changed or the feed is gone", async () => {
+    const { library: lib, edits } = await library("edit-3");
+    await lib.editSubscription("s", { title: "Old", folder: "Comics" }, 50);
+    await lib.editSubscription("gone", { title: "New", folder: undefined }, 50);
+    expect(await lib.db.getAll("subscriptions")).toEqual([sub]);
+    expect(edits()).toBe(0);
+  });
+});
+
 describe("Library.loadPage", () => {
   const smbc = { key: "a", subscriptionID: "s", title: "A", dateMs: 1, enclosures: [], firstSeenAtMs: 0, link: "https://www.smbc-comics.com/comic/a" };
   const bonus = [{ url: "https://www.smbc-comics.com/comics/aafter.webp" }];
