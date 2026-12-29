@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Account } from "./auth/account";
 import type { Session } from "./keys";
 import type { RelayClient } from "./relay/client";
-import { addSubscription } from "./feeds/add";
+import { addSubscription, changeFeedURL } from "./feeds/add";
 import { loadArticlePage } from "./feeds/page";
 import { removeSubscription } from "./sync/delete";
 import { Home } from "./ui/Home";
@@ -36,6 +36,12 @@ function SignedIn({ session, relay, onSignOut }: { session: Session; relay: Rela
     library.onEdit();
     return sub.id;
   };
+  const onChangeURL = async (id: string, url: string, signal: AbortSignal) => {
+    if (!library) return;
+    await changeFeedURL(library.db, relay, id, url, signal);
+    await library.reload();
+    library.onEdit();
+  };
   const onRemove = async (id: string) => {
     if (!library) return;
     await removeSubscription(library.db, id);
@@ -50,6 +56,7 @@ function SignedIn({ session, relay, onSignOut }: { session: Session; relay: Rela
       onSignOut={onSignOut}
       onAdd={onAdd}
       onRemove={onRemove}
+      onChangeURL={onChangeURL}
       onOpenArticle={onOpenArticle}
     />
   );

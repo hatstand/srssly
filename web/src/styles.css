@@ -389,10 +389,9 @@ button:disabled {
   background: var(--bg);
   color: var(--fg);
 }
-.modal .feed-url {
+.modal .error {
   margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
+  padding: 0;
 }
 .modal h1,
 .modal p {
