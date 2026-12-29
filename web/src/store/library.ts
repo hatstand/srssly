@@ -15,6 +15,14 @@ export interface PageContext {
   recent: Article[];
 }
 
+/** What the user can change about a feed. */
+export interface SubscriptionEdit {
+  /** Blank keeps the name it has. */
+  title: string;
+  /** Blank or undefined for none. */
+  folder: string | undefined;
+}
+
 export type SyncStatus = { state: "idle" } | { state: "syncing" } | { state: "failed"; message: string };
 
 /** What the UI shows, held in memory and read from IndexedDB, so the app renders from what
@@ -91,6 +99,23 @@ export class Library {
     const tx = this.db.transaction("states", "readwrite");
     await Promise.all([...changed.map((state) => tx.store.put(state)), tx.done]);
     for (const state of changed) this.states.set(state.key, state);
+    this.changed();
+    this.onEdit();
+  }
+
+  /** Renames a feed or moves it to another folder. Synced, if anything changed. */
+  async editSubscription(id: string, edit: SubscriptionEdit, nowMs = Date.now()): Promise<void> {
+    const tx = this.db.transaction("subscriptions", "readwrite");
+    // From the database, as a sync may have changed the feed since the last reload.
+    const old = await tx.store.get(id);
+    const title = edit.title.trim() || old?.title;
+    const folder = edit.folder?.trim() || undefined;
+    if (old === undefined || title === undefined || (title === old.title && folder === old.folder)) return tx.done;
+    const { folder: _, ...rest } = old;
+    const next: Subscription = { ...rest, title, ...(folder ? { folder } : {}), modifiedAtMs: nowMs };
+    await tx.store.put(next);
+    await tx.done;
+    this.subscriptions = this.subscriptions.map((sub) => (sub.id === id ? next : sub));
     this.changed();
     this.onEdit();
   }
