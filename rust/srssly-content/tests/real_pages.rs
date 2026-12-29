@@ -117,3 +117,32 @@ fn phoronix_gives_the_article_not_the_author_bio() {
     );
     assert!(!article.html.contains("Related News"));
 }
+
+/// The same page with the article cut to its first paragraphs: most of
+/// Phoronix's news is this short, and the bio used to outscore it.
+#[test]
+fn phoronix_gives_a_short_article_not_the_author_bio() {
+    let page = std::fs::read_to_string(format!(
+        "{}/tests/fixtures/phoronix-news-Linux-7.5-Zlib-Update.html",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let (start, rest) = page
+        .split_once(r#"<br><p align="center"><img"#)
+        .expect("the first picture");
+    let (_, end) = rest
+        .split_once("gets underway in late December.")
+        .expect("the article's end");
+    let article = extract(
+        &format!("{start}{end}"),
+        &Url::parse("https://www.phoronix.com/news/Linux-7.5-Zlib-Update").unwrap(),
+        false,
+    )
+    .expect("an article");
+    assert!(
+        article
+            .html
+            .contains("Greg Kroah-Hartman has named himself")
+    );
+    assert!(!article.html.contains("principal author"));
+}

@@ -3,6 +3,9 @@ import { type SiteInfo, siteFor } from "../sites";
 import type { DB } from "./db";
 import type { Article, ArticleState, FetchState, Subscription } from "./model";
 
+/** Goes up when article extraction improves, so pages read before are read again. */
+const EXTRACTOR_VERSION = 1;
+
 /** What deciding whether an article needs its page takes. */
 export interface PageContext {
   /** The subscription's choice. */
@@ -100,11 +103,12 @@ export class Library {
   /** Reads an article's page when it needs it, once: to pull the article out of it (feeds
    *  of teasers, Penny Arcade's comics) or for its site script's page hook (SMBC's red-button
    *  panel). `load` says what the page adds, or undefined if the article needs nothing from
-   *  it. A failure is retried next time. */
+   *  it. A failure is retried next time, and so is a page an older extractor read. */
   async loadPage(key: string, load: (article: Article, context: PageContext) => Promise<PageUpdate | undefined>, nowMs = Date.now()): Promise<void> {
     const article = this.articles.find((a) => a.key === key);
     // Articles stored before pageLoadedAtMs existed had read their page if they had bonus images.
-    if (!article?.link || article.pageLoadedAtMs !== undefined || article.bonusImages !== undefined || this.fetchingPages.has(key)) return;
+    const outdated = article?.extractedHTML !== undefined && article.extractorVersion !== EXTRACTOR_VERSION;
+    if (!article?.link || (article.pageLoadedAtMs !== undefined && !outdated) || article.bonusImages !== undefined || this.fetchingPages.has(key)) return;
     const subscription = this.subscriptions.find((s) => s.id === article.subscriptionID);
     const site = this.siteFor(article);
     // The feed's latest items, to tell a feed of teasers from one of whole posts.
@@ -113,12 +117,12 @@ export class Library {
     try {
       const loaded = await load(article, { cacheMode: subscription?.cacheMode ?? "automatic", site, recent });
       if (loaded === undefined) return;
-      const update = { ...loaded, pageLoadedAtMs: nowMs };
+      const update = { ...loaded, pageLoadedAtMs: nowMs, extractorVersion: EXTRACTOR_VERSION };
       const tx = this.db.transaction("articles", "readwrite");
       const stored = await tx.store.get(key);
-      if (stored) await tx.store.put({ ...stored, ...update });
+      if (stored) await tx.store.put({ ...withoutExtract(stored), ...update });
       await tx.done;
-      this.articles = this.articles.map((a) => (a.key === key ? { ...a, ...update } : a));
+      this.articles = this.articles.map((a) => (a.key === key ? { ...withoutExtract(a), ...update } : a));
       this.changed();
     } catch {
       // Offline, or the site is down: the feed's own content still shows.
@@ -136,6 +140,13 @@ export class Library {
     this.version++;
     for (const listener of this.listeners) listener();
   }
+}
+
+/** The article without what an older extractor made of its page. */
+function withoutExtract(article: Article): Article {
+  const rest = { ...article };
+  delete rest.extractedHTML;
+  return rest;
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

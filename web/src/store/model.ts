@@ -51,6 +51,8 @@ export interface Article {
   /** The article pulled out of its page, for feeds that carry only a teaser (Penny
    *  Arcade's comics are just a title). Shown in place of the feed's content. */
   extractedHTML?: string;
+  /** The EXTRACTOR_VERSION that read the page. */
+  extractorVersion?: number;
   /** When the article's page was read, so it is read once. */
   pageLoadedAtMs?: number;
 }
