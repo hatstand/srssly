@@ -25,7 +25,7 @@ export function useLibrary(session: Session, relay: RelayClient): { library: Lib
       const sync = new SyncLoop(library, async () => {
         await pull(db, relay, session);
         await push(db, relay, session);
-        await refreshDue(db, relay);
+        await refreshDue(db, relay, Date.now(), library.refresh.set);
       });
       // Send edits soon, gathering a burst of them into one run.
       let pending: ReturnType<typeof setTimeout> | undefined;

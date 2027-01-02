@@ -1,7 +1,9 @@
 import type { PageUpdate } from "../feeds/page";
+import type { RefreshProgress } from "../feeds/refresh";
 import { type SiteInfo, siteFor } from "../sites";
 import type { DB } from "./db";
 import type { Article, ArticleState, FetchState, Subscription } from "./model";
+import { Signal } from "./signal";
 
 /** Goes up when article extraction improves, so pages read before are read again. */
 const EXTRACTOR_VERSION = 1;
@@ -36,6 +38,9 @@ export class Library {
   fetchStates = new Map<string, FetchState>();
   sync: SyncStatus = { state: "idle" };
   loaded = false;
+  /** The feed refresh running or just finished. On its own, as it changes with every feed
+   *  and the rest of the UI needn't render again for that. */
+  readonly refresh = new Signal<RefreshProgress | undefined>(undefined);
 
   readonly db: DB;
   /** Called after a local edit, so sync can send it. */
