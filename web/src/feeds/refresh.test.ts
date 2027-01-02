@@ -4,7 +4,7 @@ import type { SignedHeaders } from "../keys";
 import { RelayClient } from "../relay/client";
 import { openLibraryDB } from "../store/db";
 import type { Subscription } from "../store/model";
-import { REFRESH_INTERVAL_MS, refreshDue } from "./refresh";
+import { REFRESH_INTERVAL_MS, refreshDue, type RefreshProgress } from "./refresh";
 
 const signer = {
   signRequest: () => ({ account: "a", time: "1", nonce: "n", signature: "s", free() {} }) as unknown as SignedHeaders,
@@ -99,6 +99,27 @@ describe("refreshDue", () => {
     });
     await refreshDue(db, client, now);
     expect((await db.get("subscriptions", sub.id))?.feedURL).toBe("https://new.test/rss");
+  });
+
+  it("reports progress feed by feed, and nothing when no feed is due", async () => {
+    const db = await openLibraryDB(`refresh-${++n}`);
+    await db.put("subscriptions", { ...sub, title: "Good" });
+    await db.put("subscriptions", { ...sub, id: "b", feedURL: "https://bad.test/rss" });
+    const { client } = relay((url) =>
+      url.includes("bad") ? upstream(500, "oops") : upstream(200, rss("<item><guid>1</guid></item><item><guid>2</guid></item>")),
+    );
+    const reports: RefreshProgress[] = [];
+    await refreshDue(db, client, now, (p) => reports.push(p));
+    expect(reports[0]).toEqual({ total: 2, done: 0, failed: 0, newArticles: 0, fetching: ["Good"], finished: false });
+    expect(reports[1]?.fetching).toEqual(["Good", "https://bad.test/rss"]);
+    expect(reports.map((p) => p.done)).toEqual([0, 0, 1, 2, 2]);
+    expect(reports.at(-1)).toEqual({ total: 2, done: 2, failed: 1, newArticles: 2, fetching: [], finished: true });
+
+    await refreshDue(db, client, now + 1, (p) => reports.push(p));
+    expect(reports).toHaveLength(5);
+    // The same articles again aren't new.
+    await refreshDue(db, client, now + REFRESH_INTERVAL_MS, (p) => reports.push(p));
+    expect(reports.at(-1)?.newArticles).toBe(0);
   });
 
   it("keeps bonus images from the page when the item is stored again", async () => {
