@@ -4,6 +4,7 @@ import type { Subscription } from "../store/model";
 import { ArticleList } from "./ArticleList";
 import { EditFeed } from "./EditFeed";
 import { Reader } from "./Reader";
+import { RefreshStatus } from "./RefreshStatus";
 import { RemoveFeed } from "./RemoveFeed";
 import { articlesFor, sameSource, type Source, sourceTitle } from "./selection";
 import { ShortcutHelp } from "./ShortcutHelp";
@@ -209,6 +210,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onChangeU
         />
       )}
       {library && <Reader library={library} articleKey={selected} />}
+      {library && <RefreshStatus refresh={library.refresh} />}
     </div>
   );
 }
