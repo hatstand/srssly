@@ -52,7 +52,7 @@ function SignedIn({ session, relay, onSignOut }: { session: Session; relay: Rela
   return (
     <Home
       library={library}
-      onSyncNow={() => void sync?.syncNow()}
+      onSyncNow={async () => sync?.syncNow()}
       onSignOut={onSignOut}
       onAdd={onAdd}
       onRemove={onRemove}

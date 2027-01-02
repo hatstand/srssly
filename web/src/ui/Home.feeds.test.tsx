@@ -26,7 +26,7 @@ function mount(onChangeURL: (id: string, url: string, signal: AbortSignal) => Pr
   });
   container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  act(() => root.render(<Home library={library} onSyncNow={() => {}} onSignOut={() => {}} onAdd={async () => ""} onRemove={async (id) => void removed.push(id)} onChangeURL={onChangeURL} />));
+  act(() => root.render(<Home library={library} onSyncNow={async () => {}} onSignOut={() => {}} onAdd={async () => ""} onRemove={async (id) => void removed.push(id)} onChangeURL={onChangeURL} />));
   return { edits, removed };
 }
 const find = <T extends Element>(selector: string) => {

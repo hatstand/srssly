@@ -16,10 +16,10 @@ afterEach(() => {
   container.remove();
 });
 
-function mount() {
+function mount(onSyncNow = async () => {}) {
   const library = Object.assign(new Library({} as DB), { loaded: true });
   container = document.body.appendChild(document.createElement("div"));
-  act(() => createRoot(container).render(<Home library={library} onSyncNow={() => {}} onSignOut={() => {}} onAdd={async () => ""} onRemove={async () => {}} />));
+  act(() => createRoot(container).render(<Home library={library} onSyncNow={onSyncNow} onSignOut={() => {}} onAdd={async () => ""} onRemove={async () => {}} />));
   return (progress: Partial<RefreshProgress>) =>
     act(() => library.refresh.set({ total: 5, done: 0, failed: 0, newArticles: 0, fetching: [], finished: false, ...progress }));
 }
@@ -47,4 +47,14 @@ it("keeps showing a refresh that starts while the last outcome is up", () => {
   report({ done: 1 });
   act(() => void vi.advanceTimersByTime(LINGER_MS));
   expect(text()).toContain("Updating 1 of 5");
+});
+
+it("turns the sync button until the sync asked for is over", async () => {
+  let finish = () => {};
+  mount(() => new Promise<void>((resolve) => (finish = resolve)));
+  const button = container.querySelector<HTMLElement>('[title="Sync now"]');
+  act(() => button?.click());
+  expect(button?.ariaBusy ?? button?.getAttribute("aria-busy")).toBe("true");
+  await act(async () => finish());
+  expect(button?.getAttribute("aria-busy")).toBe("false");
 });
