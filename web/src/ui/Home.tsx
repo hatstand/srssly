@@ -12,7 +12,8 @@ import { useShortcuts } from "./shortcuts";
 
 interface Props {
   library: Library | undefined;
-  onSyncNow: () => void;
+  /** Resolves when the sync and the feed refresh after it are over. */
+  onSyncNow: () => Promise<void>;
   onSignOut: () => void;
   /** Subscribes to a feed or site URL; resolves to the subscription's ID. */
   onAdd: (url: string) => Promise<string>;
@@ -33,12 +34,18 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onChangeU
   const [selected, setSelected] = useState<string>();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const addField = useRef<HTMLInputElement>(null);
+  const [syncing, setSyncing] = useState(false);
   const [help, setHelp] = useState(false);
   const [editing, setEditing] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   const folders = new Map<string, Subscription[]>();
   for (const sub of library?.subscriptions ?? []) folders.set(sub.folder ?? "", [...(folders.get(sub.folder ?? "") ?? []), sub]);
   const sync = library?.sync;
+  // Only a sync asked for turns the button: the one every minute would be a distraction.
+  const syncNow = () => {
+    setSyncing(true);
+    void onSyncNow().finally(() => setSyncing(false));
+  };
   const choose = (next: Source) => {
     setSource(next);
     setSelected(undefined);
@@ -76,7 +83,7 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onChangeU
     m: () => current && void library?.setState([current.key], { isRead: !library.isRead(current.key) }),
     v: () => current?.link && void window.open(current.link, "_blank", "noopener,noreferrer"),
     A: () => library && void library.setState(articles.filter((a) => !library.isRead(a.key)).map((a) => a.key), { isRead: true }),
-    r: onSyncNow,
+    r: syncNow,
     a: () => addField.current?.focus(),
     "?": () => setHelp(true),
     j: () => step(1),
@@ -129,8 +136,8 @@ export function Home({ library, onSyncNow, onSignOut, onAdd, onRemove, onChangeU
       <nav className="sidebar" aria-label="Subscriptions">
         <header className="pane-header">
           <h1>Srssly</h1>
-          <button type="button" className="icon" title="Sync now" onClick={onSyncNow}>
-            ↻
+          <button type="button" className="icon" title="Sync now" aria-busy={syncing} onClick={syncNow}>
+            <span className={syncing ? "spinning" : undefined}>↻</span>
           </button>
         </header>
         {sync?.state === "failed" && <p className="error">Couldn't sync: {sync.message}</p>}

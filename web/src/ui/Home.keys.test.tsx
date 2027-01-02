@@ -17,7 +17,7 @@ afterEach(() => container.remove());
 
 type Edit = [string[], object];
 
-function mount(edits: Edit[] = [], onSyncNow = () => {}) {
+function mount(edits: Edit[] = [], onSyncNow = async () => {}) {
   const library = Object.assign(new Library({} as DB), {
     loaded: true,
     subscriptions: [sub("a"), sub("b")],
@@ -66,7 +66,7 @@ describe("Home shortcuts", () => {
   it("stars, toggles read, marks all read, syncs and focuses the add field", () => {
     const edits: Edit[] = [];
     let synced = 0;
-    mount(edits, () => synced++);
+    mount(edits, async () => void synced++);
     press("s");
     expect(edits).toEqual([]);
     press("j");
